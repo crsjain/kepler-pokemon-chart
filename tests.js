@@ -13923,6 +13923,138 @@ async function runSuite() {
         }
       }
 
+      // 147. Wake-up freshness check (owner 2026-11-25). A tablet that slept through
+      //      phone check-offs must not offer Start New Week (or save) from its old
+      //      copy. Only a long absence or a reconnect triggers the check; awake
+      //      devices never wait.
+      if (__shouldRun('147')) {
+        console.log("Running Test Case 147: Wake-up freshness check before Start New Week...");
+        const helpers = window.__test_helpers__;
+        helpers.resetState();
+        await sleep(30);
+        let state = window.__app_state__;
+        const savedStart = state.weekStartDate;
+        const confirmModalEl = document.getElementById('confirm-modal');
+        const indicator = document.getElementById('cloud-sync-indicator');
+        const pill = document.getElementById('reset-btn');
+        const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const shift = (base, days) => { const dt = new Date(base + 'T00:00:00'); dt.setDate(dt.getDate() + days); return ymd(dt); };
+        const endedWeek = shift(savedStart, -7);
+        const lastDayKey = `${shift(endedWeek, 6)}-${state.tasks[0].id}`;
+        const clearScreen = () => {
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+          document.querySelectorAll('.modal:not(.hidden)').forEach(m => m.classList.add('hidden'));
+        };
+        // The tablet's copy: last week ended and was never started, last day unchecked.
+        const makeStaleTablet = (knownAt) => {
+          helpers.resetCloudFreshness();
+          helpers.resetNewWeekPrompt();
+          helpers.resetWeekOverRolloverKey();
+          state = window.__app_state__;
+          state.weekStartDate = endedWeek;
+          state.activeDay = -1;
+          delete state.grid[lastDayKey];
+          helpers.setLastKnownCloudUpdatedAt(knownAt);
+          helpers.setViewingWeekStartDate(endedWeek);
+          helpers.renderState(true);
+          clearScreen();
+        };
+        let fetchCalls = 0;
+        try {
+          helpers.setActiveProfileId('kepler_test');
+          assert(!!indicator && indicator.classList.contains('hidden') && indicator.getAttribute('role') === 'status', "Sync pill exists, hidden, announced politely");
+
+          // 1. A short glance away never asks the cloud and never waits.
+          makeStaleTablet('T1');
+          helpers.setFetchProfileFromServerMock(() => { fetchCalls++; return Promise.resolve(null); });
+          helpers.handleVisibleAfterHidden(5000);
+          assert(fetchCalls === 0 && helpers.isCloudFreshnessCheckPending() === false, "Hidden 5 s: no freshness check");
+          assert(!confirmModalEl.classList.contains('hidden'), "Hidden 5 s: Start New Week prompt shows at once");
+          clearScreen();
+
+          // 2. Slept through the phone starting the week: the newer cloud copy loads
+          //    first and the prompt never appears.
+          makeStaleTablet('T1');
+          const phoneCopy = JSON.parse(JSON.stringify(state));
+          phoneCopy.weekStartDate = savedStart;
+          phoneCopy.grid[lastDayKey] = true;
+          let release;
+          helpers.setFetchProfileFromServerMock(() => {
+            fetchCalls++;
+            return new Promise(resolve => { release = () => resolve({ state: JSON.parse(JSON.stringify(phoneCopy)), updatedAt: 'T2' }); });
+          });
+          fetchCalls = 0;
+          helpers.handleVisibleAfterHidden(60 * 1000);
+          assert(fetchCalls === 1 && helpers.isCloudFreshnessCheckPending() === true, "Hidden 60 s: asks the cloud once and holds");
+          assert(confirmModalEl.classList.contains('hidden'), "Prompt is held while the check runs");
+          assert(helpers.clearActiveDayIfWeekOver() === false, "Week-over day clearing (a save) is held");
+          assert(helpers.maybePromptNewWeek() === false && confirmModalEl.classList.contains('hidden'), "Periodic prompt is held");
+          pill.click();
+          await sleep(20);
+          assert(confirmModalEl.classList.contains('hidden'), "🚀 pill tap is held too");
+          assert(!indicator.classList.contains('hidden') && indicator.textContent.includes('Syncing'), "A held tap shows Syncing… at once");
+          assert(state.weekStartDate === endedWeek, "Nothing was reset from the old copy");
+          release();
+          await sleep(60);
+          state = window.__app_state__;
+          assert(helpers.isCloudFreshnessCheckPending() === false, "Check finished");
+          assert(state.weekStartDate === savedStart, `Phone's new week loaded (got ${state.weekStartDate})`);
+          assert(state.grid[lastDayKey] === true, "Phone's last-day check survived");
+          assert(helpers.getLastKnownCloudUpdatedAt() === 'T2', "Remembers the cloud save it now matches");
+          assert(confirmModalEl.classList.contains('hidden'), "No Start New Week prompt: the week was already started");
+          assert(indicator.classList.contains('hidden'), "Sync pill hides afterwards");
+
+          // 3. Same cloud copy: nothing reloads; the held prompt then shows. A quick
+          //    answer never flashes the sync pill.
+          makeStaleTablet('T3');
+          const sameCopy = JSON.parse(JSON.stringify(state));
+          helpers.setFetchProfileFromServerMock(() => Promise.resolve({ state: sameCopy, updatedAt: 'T3' }));
+          helpers.handleVisibleAfterHidden(60 * 1000);
+          await sleep(40);
+          assert(helpers.isCloudFreshnessCheckPending() === false && state.weekStartDate === endedWeek, "Same copy: state kept");
+          assert(!confirmModalEl.classList.contains('hidden'), "Same copy: Start New Week prompt shows after the check");
+          assert(indicator.classList.contains('hidden'), "Quick check: sync pill never shown");
+
+          // 4. A prompt left open across a sleep: the phone started the week meanwhile.
+          //    Let's Go! changes nothing and says so.
+          helpers.setFetchProfileFromServerMock(() => Promise.resolve({ state: JSON.parse(JSON.stringify(phoneCopy)), updatedAt: 'T4' }));
+          await helpers.runCloudFreshnessCheck('test');
+          state = window.__app_state__;
+          const historyBefore = JSON.stringify(state.weeklyHistory);
+          assert(!confirmModalEl.classList.contains('hidden') && state.weekStartDate === savedStart, "Old prompt still open over the fresh copy");
+          document.getElementById('confirm-yes-btn').click();
+          await sleep(40);
+          state = window.__app_state__;
+          assert(state.weekStartDate === savedStart && JSON.stringify(state.weeklyHistory) === historyBefore, "Old prompt's Let's Go! does not reset again");
+          const notice = [...document.querySelectorAll('.notif-modal')].find(m => m.textContent.includes('Already Started'));
+          assert(!!notice, "Tells the family the week was already started");
+          clearScreen();
+
+          // 5. Can't reach the cloud: stays held; a reconnect releases it.
+          makeStaleTablet('T5');
+          helpers.setFreshnessTimeoutMock(100);
+          helpers.setFetchProfileFromServerMock(() => Promise.reject(new Error('offline')));
+          helpers.handleVisibleAfterHidden(60 * 1000);
+          await sleep(40);
+          assert(helpers.isCloudFreshnessCheckPending() === true && confirmModalEl.classList.contains('hidden'), "Offline: still held, no prompt");
+          pill.click();
+          await sleep(40);
+          assert(confirmModalEl.classList.contains('hidden') && indicator.textContent.includes('No connection'), "Offline tap: explains it can't sync yet");
+          const sameCopy5 = JSON.parse(JSON.stringify(state));
+          helpers.setFetchProfileFromServerMock(() => Promise.resolve({ state: sameCopy5, updatedAt: 'T5' }));
+          await helpers.runCloudFreshnessCheck('online');
+          assert(helpers.isCloudFreshnessCheckPending() === false && !confirmModalEl.classList.contains('hidden'), "Back online: held prompt shows");
+        } finally {
+          helpers.setFetchProfileFromServerMock(null);
+          helpers.setFreshnessTimeoutMock(null);
+          helpers.resetCloudFreshness();
+          helpers.setActiveProfileId(null);
+          clearScreen();
+          helpers.resetState();
+          await sleep(30);
+        }
+      }
+
       if (__onlyFilter && __ranTests.size === 0) {
         throw new Error(`&only=${__params.get('only')} matched no test case`);
       }

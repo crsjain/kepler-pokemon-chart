@@ -182,3 +182,16 @@ Mock the clock to **Sun 2026-11-01** with `weekStartDate = 2026-10-25` and `week
 8. **Regression (mid-week):** select a past day, Back to Today shows, and tapping it returns to today's column with no modal.
 
 Rough budget: ~2 s.
+
+## 9. Wake-up freshness check (owner 2026-11-25) — TC147
+
+**Why:** each cloud save replaces the child's whole state. On 2026-11-23 a tablet that had slept since before Saturday's check-offs woke on its old copy, offered 🚀 Start New Week for a week the phone had already started, and saved that copy over the cloud. Kepler's Sat Nov 21 checks were lost (badge kept).
+
+**Rule (owner: only when the device may be behind):** the check runs only after the screen was hidden for **more than 30 s**, or when the `online` event fires. It reads `profiles.<id>.updatedAt` from the server (`fetchProfileFromServer`, `getDocFromServer`, 8 s timeout) and compares it with the last cloud save this device saw (set from every snapshot and every own save).
+
+- Same: nothing changes. Different: the cloud copy loads first (`replaceState` + repaint).
+- While the check runs: the automatic prompt, the 🚀 pill, Admin Reset Week and the week-over day clearing (a save) wait. A held tap shows `📡 Syncing…` at once; otherwise the pill shows only if the server takes over 0.5 s.
+- Unreachable: stays held; retried on the 60 s tick, the `online` event or a tap (`📡 No connection yet…`). Ordinary Pokéball taps are never held.
+- A Start New Week dialog left open across a sleep only resets if the child and week are unchanged; otherwise `Week Already Started 🚀`, nothing changed.
+
+**Not covered (option B, not built):** a tap made on an old copy while offline can still overwrite newer data on reconnect.

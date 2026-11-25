@@ -17,6 +17,7 @@ import {
   doc, 
   setDoc, 
   getDoc, 
+  getDocFromServer,
   onSnapshot,
   query,
   connectFirestoreEmulator,
@@ -278,7 +279,9 @@ export function subscribeToProfileState(profileId, callback, errorCallback) {
         const stateStr = JSON.stringify(profile.state);
         if (stateStr !== lastStateStr) {
           lastStateStr = stateStr;
-          callback(profile.state);
+          // updatedAt marks which cloud save this copy came from (see
+          // fetchProfileFromServer and the wake-up check in app.js).
+          callback(profile.state, profile.updatedAt || null);
         }
       }
     }
@@ -295,14 +298,29 @@ export async function saveProfileStateToCloud(profileId, localState) {
   if (!currentFamilyUid) return;
   
   const userDocRef = doc(db, 'users', currentFamilyUid);
+  const updatedAt = new Date().toISOString();
   
   await updateDoc(userDocRef, {
     [`profiles.${profileId}.state`]: localState,
     [`profiles.${profileId}.name`]: localState.childName || profileId.split('_')[0],
     [`profiles.${profileId}.partnerFamily`]: localState.partnerFamily || '25',
-    [`profiles.${profileId}.updatedAt`]: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
+    [`profiles.${profileId}.updatedAt`]: updatedAt,
+    updatedAt: updatedAt
   });
+  // The caller records this as the cloud copy it now matches.
+  return updatedAt;
+}
+
+// One child's state straight from the server, never the local cache. Used after
+// a device wakes up or reconnects, to find out whether another device saved
+// while it was away. Returns { state, updatedAt }, or null if the child is gone.
+export async function fetchProfileFromServer(profileId) {
+  if (!currentFamilyUid) return null;
+  const docSnap = await getDocFromServer(doc(db, 'users', currentFamilyUid));
+  if (!docSnap.exists()) return null;
+  const profile = (docSnap.data().profiles || {})[profileId];
+  if (!profile || !profile.state) return null;
+  return { state: profile.state, updatedAt: profile.updatedAt || null };
 }
 
 // The Parent PIN update: the doc-level field only. Per-child copies

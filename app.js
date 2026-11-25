@@ -51,7 +51,8 @@ import {
   changeFamilyPassword,
   getFamilyEmail,
   reauthenticateFamily,
-  ensureFamilyPasscodeInCloud
+  ensureFamilyPasscodeInCloud,
+  fetchProfileFromServer
 } from './firebase.js';
 // Family sign-in calls, swappable in tests (setFamilyAuthMock).
 let sendFamilyPasswordResetFn = (email) => sendFamilyPasswordReset(email);
@@ -91,6 +92,11 @@ let subscribeToProfileStateFn = (profileId, callback, errorCallback) => {
   }
   return subscribeToProfileState(profileId, callback, errorCallback);
 };
+// Wake-up check: reads one child's state from the server. Off in test mode;
+// tests swap it via setFetchProfileFromServerMock.
+let fetchProfileFromServerFn = (profileId) => location.search.includes('runTests=true')
+  ? Promise.resolve(null)
+  : fetchProfileFromServer(profileId);
 
 // Pokémon Gym Badge Star Assets (Option 1: Vector SVG with charcoal border & accessible text fallbacks)
 const EARNED_STAR_HTML = `<svg class="earned-star-svg" width="27" height="27" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><polygon points="16,2 20.3,11.5 30.5,12.7 23,19.5 25,29.5 16,24.5 7,29.5 9,19.5 1.5,12.7 11.7,11.5" fill="#ffcb05" stroke="#2d3748" stroke-width="2.6" stroke-linejoin="round"/><polygon points="16,2 20.3,11.5 16,24.5 7,29.5 9,19.5 1.5,12.7 11.7,11.5" fill="#d97706" opacity="0.32"/><circle cx="16" cy="10" r="2.2" fill="#ffffff" opacity="0.9"/><polygon points="16,4.5 18,10 14,10" fill="#ffffff" opacity="0.85"/></svg><span class="sr-only">🌟</span>`;
@@ -174,6 +180,23 @@ function areFutureEditsAllowed() {
 
 let idleTimer = null;
 let isCloudSavePending = false;
+
+/* Wake-up freshness check (owner 2026-11-25). Each save replaces the child's
+   whole cloud state, so a tablet that slept through phone check-offs must not
+   save from its old copy. After the screen has been hidden for over 30 s, or
+   the connection comes back, the app asks the server which save it holds
+   (profiles.<id>.updatedAt). Until it answers, the Start New Week prompt and
+   pill and the week-over day clearing wait. A newer cloud copy loads first.
+   Awake, connected devices never wait. TC147. */
+let lastKnownCloudUpdatedAt = null;
+let isCloudFreshnessCheckPending = false;
+let freshnessCheckInFlight = false;
+let startWeekRequestedDuringSync = false;
+let cloudSyncIndicatorTimer = null;
+let documentHiddenAt = null;
+const FRESHNESS_HIDDEN_THRESHOLD_MS = 30 * 1000;
+let FRESHNESS_TIMEOUT_MS = 8000; // tests shorten it (setFreshnessTimeoutMock)
+const SYNC_INDICATOR_DELAY_MS = 500;
 function getIdleTimeoutMs() {
   if (location.search.includes('runTests=true') || location.search.includes('runMigrationTest=true')) {
     return 200; // 200ms in test mode
@@ -837,8 +860,10 @@ function initFirebaseUI() {
     const saveDebounceTime = (location.search.includes('runTests=true') || location.search.includes('runMigrationTest=true')) ? 50 : 1500;
     const debouncedCloudSave = debounceWithFlush((profileId, updatedState) => {
       saveProfileStateToCloud(profileId, updatedState)
-        .then(() => {
+        .then((updatedAt) => {
           isCloudSavePending = false;
+          // The cloud now holds this device's copy.
+          if (updatedAt && profileId === activeProfileId) lastKnownCloudUpdatedAt = updatedAt;
         })
         .catch(err => {
           console.error("Cloud save failed:", err);
@@ -1352,6 +1377,11 @@ function selectProfile(profileId) {
   // happens to be active when it lands.
   resetShopSession();
   activeProfileId = profileId;
+  // A fresh subscription starts below; forget the last child's wake-up check.
+  lastKnownCloudUpdatedAt = null;
+  isCloudFreshnessCheckPending = false;
+  startWeekRequestedDuringSync = false;
+  hideCloudSyncIndicator();
   currentViewingWeekStartDate = null;
   localStorage.setItem('last_active_profile_id', profileId);
   if (profileSelectModal) profileSelectModal.classList.add('hidden');
@@ -1364,7 +1394,7 @@ function selectProfile(profileId) {
   
   let isProfileFirstLoad = true;
   
-  subscribeToProfileStateFn(profileId, (cloudState) => {
+  subscribeToProfileStateFn(profileId, (cloudState, cloudUpdatedAt = null) => {
     if (cloudState) {
       if (isCloudSavePending) {
         console.log("Ignoring cloud state update because local write is pending.");
@@ -1372,6 +1402,7 @@ function selectProfile(profileId) {
       }
       // Sync cloud state to state.js memory
       replaceState(cloudState);
+      lastKnownCloudUpdatedAt = cloudUpdatedAt;
       
       if (isProfileFirstLoad) {
         isProfileFirstLoad = false;
@@ -1402,23 +1433,7 @@ function selectProfile(profileId) {
         maybePromptNewWeek();
       }
       
-      // Update Trainer Names in UI
-      const name = cloudState.childName || profileId.split('_')[0];
-      document.querySelectorAll('.trainer-name-label').forEach(el => {
-        el.textContent = name;
-      });
-      document.title = `${name}'s ${getThemeCopy(cloudState.theme).docTitleSuffix}`;
-      
-      // Re-initialize lists that depend on state
-      initVault();
-      initBadgeCase();
-      initGuide();
-      initShop({ renderAppState: (rebuild) => renderState(rebuild) });
-  initBackgroundSparkles();
-      
-      // Re-render UI
-      renderState(true);
-      markAppReady();
+      renderAfterCloudState(profileId);
     }
   }, (err) => {
     console.error("Profile sync failed:", err);
@@ -1426,6 +1441,126 @@ function selectProfile(profileId) {
     showCustomNotification("Sync Error ❌", "Failed to sync profile: " + err.message);
     logoutFamily().catch(() => {});
   });
+}
+
+// Repaints everything that depends on the child's state after a cloud copy
+// replaced it (the live listener and the wake-up check both land here).
+function renderAfterCloudState(profileId) {
+  // Update Trainer Names in UI
+  const name = state.childName || profileId.split('_')[0];
+  document.querySelectorAll('.trainer-name-label').forEach(el => {
+    el.textContent = name;
+  });
+  document.title = `${name}'s ${getThemeCopy(state.theme).docTitleSuffix}`;
+
+  // Re-initialize lists that depend on state
+  initVault();
+  initBadgeCase();
+  initGuide();
+  initShop({ renderAppState: (rebuild) => renderState(rebuild) });
+  initBackgroundSparkles();
+
+  // Re-render UI
+  renderState(true);
+  markAppReady();
+}
+
+/* Wake-up freshness check (see the note above lastKnownCloudUpdatedAt). */
+function showCloudSyncIndicator(text = '📡 Syncing…') {
+  const el = document.getElementById('cloud-sync-indicator');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove('hidden');
+}
+
+function hideCloudSyncIndicator() {
+  clearTimeout(cloudSyncIndicatorTimer);
+  cloudSyncIndicatorTimer = null;
+  const el = document.getElementById('cloud-sync-indicator');
+  if (el) el.classList.add('hidden');
+}
+
+// After a tap is held: "Syncing…" if the server is being asked right now,
+// otherwise ask again.
+function holdForCloudFreshness() {
+  startWeekRequestedDuringSync = true;
+  showCloudSyncIndicator();
+  if (!freshnessCheckInFlight) runCloudFreshnessCheck('tap');
+}
+
+async function runCloudFreshnessCheck(reason = '') {
+  const profileId = activeProfileId;
+  if (!profileId) return;
+  // Set before the first await, so holds apply as soon as this is called.
+  isCloudFreshnessCheckPending = true;
+  if (freshnessCheckInFlight) return;
+  freshnessCheckInFlight = true;
+  clearTimeout(cloudSyncIndicatorTimer);
+  cloudSyncIndicatorTimer = setTimeout(() => showCloudSyncIndicator(), SYNC_INDICATOR_DELAY_MS);
+
+  let result = null;
+  let reached = false;
+  let timeoutId = null;
+  try {
+    result = await Promise.race([
+      fetchProfileFromServerFn(profileId),
+      new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('timed out')), FRESHNESS_TIMEOUT_MS);
+      })
+    ]);
+    reached = true;
+  } catch (err) {
+    console.warn(`Cloud freshness check (${reason}) could not reach the cloud:`, err && err.message);
+  }
+  clearTimeout(timeoutId);
+  freshnessCheckInFlight = false;
+
+  // Switched child meanwhile: its new subscription loads a fresh copy.
+  if (profileId !== activeProfileId) return;
+
+  if (!reached) {
+    // Stay held; the 60 s tick, the online event or a tap retries.
+    hideCloudSyncIndicator();
+    if (startWeekRequestedDuringSync) {
+      startWeekRequestedDuringSync = false;
+      showCloudSyncIndicator('📡 No connection yet. Try again in a moment.');
+      cloudSyncIndicatorTimer = setTimeout(hideCloudSyncIndicator, 4000);
+    }
+    return;
+  }
+
+  const cloudUpdatedAt = result ? (result.updatedAt || null) : null;
+  if (result && cloudUpdatedAt !== lastKnownCloudUpdatedAt) {
+    if (isCloudSavePending) {
+      // A local save is already on its way and will win; nothing safe to merge.
+      console.warn('Cloud freshness check: cloud is newer but a local save is pending.');
+    } else {
+      console.log(`INSTRUMENTATION: cloud freshness (${reason}): newer cloud copy ${cloudUpdatedAt} (had ${lastKnownCloudUpdatedAt}); loading it.`);
+      replaceState(result.state);
+      lastKnownCloudUpdatedAt = cloudUpdatedAt;
+      currentViewingWeekStartDate = state.weekStartDate;
+      renderAfterCloudState(profileId);
+    }
+  }
+
+  isCloudFreshnessCheckPending = false;
+  hideCloudSyncIndicator();
+  // The copy is current: run the checks that were held.
+  clearActiveDayIfWeekOver();
+  const requested = startWeekRequestedDuringSync;
+  startWeekRequestedDuringSync = false;
+  if (!maybePromptNewWeek() && requested && isNewWeekDue() && !document.querySelector('.modal:not(.hidden)')) {
+    openStartNewWeekConfirm();
+  }
+}
+
+// Screen back on. Only a long-enough absence can have missed another device's
+// saves; a quick glance away never waits.
+function handleVisibleAfterHidden(hiddenMs) {
+  if (!activeProfileId) return;
+  if (hiddenMs > FRESHNESS_HIDDEN_THRESHOLD_MS) runCloudFreshnessCheck('wake');
+  clearActiveDayIfWeekOver();
+  maybePromptNewWeek();
 }
 
 let exportCloudDataFn = async () => {
@@ -3532,6 +3667,12 @@ function openResetWeekConfirm() {
     "Reset Week Grid? 📅",
     resetConfirmHtml,
     (carryOver) => {
+      // Same wake-up hold as Start New Week; the parent taps again once synced.
+      if (isCloudFreshnessCheckPending) {
+        showCloudSyncIndicator('📡 Syncing… try again in a moment.');
+        if (!freshnessCheckInFlight) runCloudFreshnessCheck('admin-reset');
+        return;
+      }
       resetWeekGrid(carryOver);
     },
     null,
@@ -4871,6 +5012,8 @@ function isNewWeekDue() {
 }
 
 function maybePromptNewWeek() {
+  // Never offer a new week from a copy that may be out of date (wake-up check).
+  if (isCloudFreshnessCheckPending) return false;
   if (!isNewWeekDue()) return false;
   const promptKey = `${activeProfileId || ''}:${state.weekStartDate}`;
   if (newWeekPromptedFor === promptKey) return false;
@@ -4885,6 +5028,15 @@ function maybePromptNewWeek() {
 // "Start New Training Week?" dialog: the automatic prompt above and the header
 // 🚀 Start New Week pill both open it.
 function openStartNewWeekConfirm() {
+  // The 🚀 pill waits for the wake-up check like the automatic prompt does.
+  if (isCloudFreshnessCheckPending) {
+    holdForCloudFreshness();
+    return false;
+  }
+  // A dialog left open across a sleep may predate another device's Start New
+  // Week; the tap below only proceeds if this is still the same week.
+  const openedForWeek = state.weekStartDate;
+  const openedForProfile = activeProfileId;
   const claimed = !!state.weeklyClaimed;
   // Milestones hidden (§10): the Mega cycle still counts, but the child never sees it.
   const hideMega = milestonesHidden();
@@ -4906,7 +5058,21 @@ function openStartNewWeekConfirm() {
   showCustomConfirm(
     isMega ? "Start New Mega Cycle? 👑" : "Start New Training Week? 📅",
     `<div class="confirm-detail"><div class="schedule-hero-card ${isMega ? 'future' : ''}"><div class="schedule-hero-label">${label}</div><div class="schedule-hero-main">${main}</div><div class="schedule-hero-sub">${sub}</div></div></div>`,
-    (carryOver) => { resetWeekGrid(carryOver); },
+    (carryOver) => {
+      if (isCloudFreshnessCheckPending) {
+        holdForCloudFreshness();
+        return;
+      }
+      if (activeProfileId !== openedForProfile || state.weekStartDate !== openedForWeek) {
+        showCustomNotification(
+          "Week Already Started 🚀",
+          "This new week was already started on another device. Nothing was changed.",
+          null, false, null, '', "Got it", "pixel-btn info"
+        );
+        return;
+      }
+      resetWeekGrid(carryOver);
+    },
     null,
     "Let's Go! 🚀",
     "Not Yet",
@@ -4925,6 +5091,8 @@ function openStartNewWeekConfirm() {
 let weekOverActiveDayClearedFor = null;
 
 function clearActiveDayIfWeekOver() {
+  // This saves the whole state, so never from a possibly old copy.
+  if (isCloudFreshnessCheckPending) return false;
   if (!isNewWeekDue()) return false;
   const key = `${activeProfileId || ''}:${state.weekStartDate}`;
   if (weekOverActiveDayClearedFor === key) return false;
@@ -4940,13 +5108,22 @@ function clearActiveDayIfWeekOver() {
 if (!location.search.includes('runTests=true') && !location.search.includes('runMigrationTest=true')) {
   setInterval(() => {
     if (!activeProfileId) return;
+    // Still held after an unreachable check: ask again.
+    if (isCloudFreshnessCheckPending && !freshnessCheckInFlight) runCloudFreshnessCheck('retry');
     clearActiveDayIfWeekOver();
     maybePromptNewWeek();
   }, 60 * 1000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || !activeProfileId) return;
-    clearActiveDayIfWeekOver();
-    maybePromptNewWeek();
+    if (document.visibilityState !== 'visible') {
+      if (documentHiddenAt === null) documentHiddenAt = Date.now();
+      return;
+    }
+    const hiddenMs = documentHiddenAt === null ? 0 : Date.now() - documentHiddenAt;
+    documentHiddenAt = null;
+    handleVisibleAfterHidden(hiddenMs);
+  });
+  window.addEventListener('online', () => {
+    if (activeProfileId) runCloudFreshnessCheck('online');
   });
 }
 
@@ -5511,6 +5688,23 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
     isLocalTestSite: () => !!useEmulator,
     archivedWeekMeetsEveryGoal: (weekStart) => archivedWeekMeetsEveryGoal(weekStart),
     resetNewWeekPrompt: () => { newWeekPromptedFor = null; },
+    // Wake-up freshness check (TC147).
+    setFetchProfileFromServerMock: (fn) => {
+      fetchProfileFromServerFn = fn || ((profileId) => Promise.resolve(null));
+    },
+    setFreshnessTimeoutMock: (ms) => { FRESHNESS_TIMEOUT_MS = ms || 8000; },
+    runCloudFreshnessCheck: (reason) => runCloudFreshnessCheck(reason),
+    handleVisibleAfterHidden: (ms) => handleVisibleAfterHidden(ms),
+    isCloudFreshnessCheckPending: () => isCloudFreshnessCheckPending,
+    getLastKnownCloudUpdatedAt: () => lastKnownCloudUpdatedAt,
+    setLastKnownCloudUpdatedAt: (v) => { lastKnownCloudUpdatedAt = v; },
+    openStartNewWeekConfirm: () => openStartNewWeekConfirm(),
+    resetCloudFreshness: () => {
+      isCloudFreshnessCheckPending = false;
+      freshnessCheckInFlight = false;
+      startWeekRequestedDuringSync = false;
+      hideCloudSyncIndicator();
+    },
     renderBadgeCaseGrid: () => renderBadgeCaseGrid(),
     loadState: () => loadState(),
     saveState: () => saveState(),

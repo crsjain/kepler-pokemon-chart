@@ -6814,6 +6814,30 @@ body.has-banner .mini-hud.visible {
 }
 
 /* @section grace-dock: parent grace / Fix last week dock */
+/* Wake-up freshness check pill (app.js runCloudFreshnessCheck). Top centre, so it
+   never covers the bottom docks; dark slate with white text in both themes.
+   Above modals so a held Start New Week tap is acknowledged. */
+.cloud-sync-indicator {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 12px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1100;
+  max-width: calc(100vw - 32px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #1e293b;
+  color: #ffffff;
+  font-family: 'Fredoka One', 'Nunito', sans-serif;
+  font-size: 0.95rem;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+  pointer-events: none;
+}
+
+.cloud-sync-indicator.hidden {
+  display: none;
+}
 /* ==========================================================================
    PARENT GRACE SESSION DOCK (Past Day Edit Approval)
    Parent Domain / bottom thumb zone per UX Rule 17. Visual language is
