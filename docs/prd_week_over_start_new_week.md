@@ -213,3 +213,23 @@ Rough budget: ~2 s.
 - An awake, online device never sees a banner for routine saves.
 - The wake-up `📡 Syncing…` pill (§9) is suppressed while offline, so two messages never stack.
 - **Warn on close (owner):** `beforeunload` asks first while unsaved and offline or stuck. Browsers show their own wording; Android home-screen apps may skip it.
+
+## 11. Revision-checked saves (option B, owner 2026-11-25) — TC149
+
+**Rule:** a device may only save over the cloud copy it last saw. `saveProfileStateIfUnchanged` (`firebase.js`) runs a Firestore transaction: if `profiles.<id>.updatedAt` still equals this device's `lastKnownCloudUpdatedAt`, it writes; otherwise it writes nothing and returns the newer copy.
+
+**On a conflict** (`resolveCloudConflict`, `app.js`): `mergeConcurrentStates(base, local, cloud)` (`state.js`), where base = the cloud copy this device last saw (`cloudBaseState`):
+
+- changed on one side only → that side; same on both → kept;
+- `grid`, `excused`, `weeklyHistory` changed on both → merged entry by entry, so **every Pokéball tap from both devices survives** (same entry on both → cloud);
+- `partnersData` / `starVault` changed on both (checked before "same value", since two +5 XP can collide) → cloud's, then this device's tap XP is added back (`calculateWeekXpEarned` of the merged grid minus the cloud grid, via `addXp`, daily bonuses included) and Vault stars re-sync;
+- `activeDay` → this device's;
+- anything else changed on both → cloud's, and a parent notice: "Chart Updated on Another Device 🔄 · Every Pokéball tap was kept. Some other changes from this device were replaced by the newer chart, so please check it."
+
+Then the save retries against the new copy (up to 4 attempts, then a timed retry).
+
+**Offline / server busy:** the transaction rejects; the save stays pending (the connection banner shows) and retries after 10 s, doubling to 60 s, and at once on the `online` event. Permanent errors (`permission-denied`, `unauthenticated`, `invalid-argument`, `not-found`) stop retrying.
+
+**Still unconditional:** Wipe progress (`saveProfileStateToCloud`), Restore Everything (`importFamilyData`), and the rewards editor's options write (which bumps `updatedAt`, so the device's next save merges against it).
+
+**Example (the Nov 21 bug):** phone ticks Saturday and starts the week; a stale tablet starts it again. The tablet's save conflicts; the merge keeps Saturday's checks, the phone's week, badge, Mega count and archive, and the tablet's duplicate badge roll is replaced (notice shown).

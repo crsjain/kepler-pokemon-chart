@@ -19,6 +19,8 @@ import {
   rollNewWeeklyBadge,
   getTaskRequiredDays,
   replaceState,
+  mergeConcurrentStates,
+  migrateStateCopy,
   getDefaultStateTemplate,
   buildWipedChildState,
   registerOnSave,
@@ -52,7 +54,8 @@ import {
   getFamilyEmail,
   reauthenticateFamily,
   ensureFamilyPasscodeInCloud,
-  fetchProfileFromServer
+  fetchProfileFromServer,
+  saveProfileStateIfUnchanged
 } from './firebase.js';
 // Family sign-in calls, swappable in tests (setFamilyAuthMock).
 let sendFamilyPasswordResetFn = (email) => sendFamilyPasswordReset(email);
@@ -97,6 +100,9 @@ let subscribeToProfileStateFn = (profileId, callback, errorCallback) => {
 let fetchProfileFromServerFn = (profileId) => location.search.includes('runTests=true')
   ? Promise.resolve(null)
   : fetchProfileFromServer(profileId);
+// Revision-checked cloud save (option B); tests swap it via setSaveIfUnchangedMock.
+let saveProfileStateIfUnchangedFn = (profileId, localState, expectedUpdatedAt) =>
+  saveProfileStateIfUnchanged(profileId, localState, expectedUpdatedAt);
 
 // Pokémon Gym Badge Star Assets (Option 1: Vector SVG with charcoal border & accessible text fallbacks)
 const EARNED_STAR_HTML = `<svg class="earned-star-svg" width="27" height="27" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><polygon points="16,2 20.3,11.5 30.5,12.7 23,19.5 25,29.5 16,24.5 7,29.5 9,19.5 1.5,12.7 11.7,11.5" fill="#ffcb05" stroke="#2d3748" stroke-width="2.6" stroke-linejoin="round"/><polygon points="16,2 20.3,11.5 16,24.5 7,29.5 9,19.5 1.5,12.7 11.7,11.5" fill="#d97706" opacity="0.32"/><circle cx="16" cy="10" r="2.2" fill="#ffffff" opacity="0.9"/><polygon points="16,4.5 18,10 14,10" fill="#ffffff" opacity="0.85"/></svg><span class="sr-only">🌟</span>`;
@@ -212,6 +218,20 @@ let connectionSavedTimer = null;
 let CONNECTION_STUCK_MS = 15 * 1000; // tests shorten (setConnectionTimingMock)
 let CONNECTION_SAVED_MS = 4000;
 let isOfflineFn = () => navigator.onLine === false; // tests swap (setOfflineMock)
+
+/* Revision-checked saves (option B, owner 2026-11-25; docs/prd_week_over_start_new_week.md
+   §11). cloudBaseState is the cloud copy this device last saw (with
+   lastKnownCloudUpdatedAt). A save only lands if the cloud still holds that copy;
+   otherwise mergeConcurrentStates (state.js) folds this device's changes into the
+   newer copy and the save is tried again. Offline, saves wait and retry. TC149. */
+let cloudBaseState = null;
+let cloudSaveInFlight = false;
+let cloudSaveQueued = false;
+let cloudSaveRetryTimer = null;
+let cloudSaveRetryDelayMs = 10 * 1000;
+const CLOUD_SAVE_MAX_ATTEMPTS = 4;
+const CLOUD_SAVE_RETRY_MAX_MS = 60 * 1000;
+const PERMANENT_SAVE_ERRORS = ['permission-denied', 'unauthenticated', 'invalid-argument', 'not-found'];
 function getIdleTimeoutMs() {
   if (location.search.includes('runTests=true') || location.search.includes('runMigrationTest=true')) {
     return 200; // 200ms in test mode
@@ -873,17 +893,8 @@ function initFirebaseUI() {
 
   if (!isTestMode) {
     const saveDebounceTime = (location.search.includes('runTests=true') || location.search.includes('runMigrationTest=true')) ? 50 : 1500;
-    const debouncedCloudSave = debounceWithFlush((profileId, updatedState) => {
-      saveProfileStateToCloud(profileId, updatedState)
-        .then((updatedAt) => {
-          setCloudSavePending(false);
-          // The cloud now holds this device's copy.
-          if (updatedAt && profileId === activeProfileId) lastKnownCloudUpdatedAt = updatedAt;
-        })
-        .catch(err => {
-          console.error("Cloud save failed:", err);
-          setCloudSavePending(false);
-        });
+    const debouncedCloudSave = debounceWithFlush((profileId) => {
+      runCloudSave(profileId);
     }, saveDebounceTime);
 
     // Hook up save observer to sync local state back to Firestore
@@ -1400,6 +1411,9 @@ function selectProfile(profileId) {
   activeProfileId = profileId;
   // A fresh subscription starts below; forget the last child's wake-up check.
   lastKnownCloudUpdatedAt = null;
+  cloudBaseState = null;
+  clearTimeout(cloudSaveRetryTimer);
+  cloudSaveRetryTimer = null;
   isCloudFreshnessCheckPending = false;
   startWeekRequestedDuringSync = false;
   hideCloudSyncIndicator();
@@ -1424,6 +1438,7 @@ function selectProfile(profileId) {
       // Sync cloud state to state.js memory
       replaceState(cloudState);
       lastKnownCloudUpdatedAt = cloudUpdatedAt;
+      cloudBaseState = JSON.parse(JSON.stringify(state));
       
       if (isProfileFirstLoad) {
         isProfileFirstLoad = false;
@@ -1542,7 +1557,11 @@ async function runCloudFreshnessCheck(reason = '') {
   if (profileId !== activeProfileId) return;
 
   if (!reached) {
-    // Stay held; the 60 s tick, the online event or a tap retries.
+    // Stay held; the 60 s tick, the online event or a tap retries. Right after
+    // reconnecting the server often isn't reachable yet, so try again in 5 s.
+    if (reason === 'online') setTimeout(() => {
+      if (isCloudFreshnessCheckPending && !freshnessCheckInFlight) runCloudFreshnessCheck('online-retry');
+    }, 5000);
     hideCloudSyncIndicator();
     if (startWeekRequestedDuringSync) {
       startWeekRequestedDuringSync = false;
@@ -1561,6 +1580,7 @@ async function runCloudFreshnessCheck(reason = '') {
       console.log(`INSTRUMENTATION: cloud freshness (${reason}): newer cloud copy ${cloudUpdatedAt} (had ${lastKnownCloudUpdatedAt}); loading it.`);
       replaceState(result.state);
       lastKnownCloudUpdatedAt = cloudUpdatedAt;
+      cloudBaseState = JSON.parse(JSON.stringify(state));
       currentViewingWeekStartDate = state.weekStartDate;
       renderAfterCloudState(profileId);
     }
@@ -1574,6 +1594,98 @@ async function runCloudFreshnessCheck(reason = '') {
   startWeekRequestedDuringSync = false;
   if (!maybePromptNewWeek() && requested && isNewWeekDue() && !document.querySelector('.modal:not(.hidden)')) {
     openStartNewWeekConfirm();
+  }
+}
+
+/* Revision-checked saves (see the note above cloudBaseState). */
+function isPermanentSaveError(err) {
+  return !!(err && PERMANENT_SAVE_ERRORS.includes(err.code));
+}
+
+function scheduleCloudSaveRetry() {
+  if (cloudSaveRetryTimer) return;
+  const delay = cloudSaveRetryDelayMs;
+  cloudSaveRetryDelayMs = Math.min(cloudSaveRetryDelayMs * 2, CLOUD_SAVE_RETRY_MAX_MS);
+  cloudSaveRetryTimer = setTimeout(() => {
+    cloudSaveRetryTimer = null;
+    if (activeProfileId && isCloudSavePending) runCloudSave(activeProfileId);
+  }, delay);
+}
+
+async function runCloudSave(profileId) {
+  if (!profileId || profileId !== activeProfileId) return;
+  if (cloudSaveInFlight) { cloudSaveQueued = true; return; }
+  cloudSaveInFlight = true;
+  clearTimeout(cloudSaveRetryTimer);
+  cloudSaveRetryTimer = null;
+  try {
+    for (let attempt = 0; attempt < CLOUD_SAVE_MAX_ATTEMPTS; attempt++) {
+      const sent = JSON.parse(JSON.stringify(state));
+      const result = await saveProfileStateIfUnchangedFn(profileId, sent, lastKnownCloudUpdatedAt);
+      if (profileId !== activeProfileId) return;
+      if (result && result.ok) {
+        lastKnownCloudUpdatedAt = result.updatedAt || lastKnownCloudUpdatedAt;
+        cloudBaseState = sent;
+        cloudSaveRetryDelayMs = 10 * 1000;
+        // Changed again while saving: the queued run below saves the rest.
+        if (!cloudSaveQueued && JSON.stringify(state) === JSON.stringify(sent)) setCloudSavePending(false);
+        return;
+      }
+      // Another device saved first: fold this device's changes into its copy, retry.
+      resolveCloudConflict(result);
+    }
+    console.warn('Cloud save: still conflicting after retries; trying again shortly.');
+    scheduleCloudSaveRetry();
+  } catch (err) {
+    if (isPermanentSaveError(err)) {
+      console.error('Cloud save failed:', err);
+      setCloudSavePending(false);
+    } else {
+      // Offline or the server is busy: keep the taps pending and try again.
+      console.warn('Cloud save could not reach the cloud; will retry:', err && (err.code || err.message));
+      scheduleCloudSaveRetry();
+    }
+  } finally {
+    cloudSaveInFlight = false;
+    if (cloudSaveQueued) {
+      cloudSaveQueued = false;
+      if (activeProfileId) runCloudSave(activeProfileId);
+    }
+  }
+}
+
+function resolveCloudConflict(conflict) {
+  const cloud = migrateStateCopy(conflict.state);
+  const local = JSON.parse(JSON.stringify(state));
+  const { merged, dropped, reappliedGridKeys, partnersFromCloud } = mergeConcurrentStates(cloudBaseState, local, cloud);
+  console.log(`INSTRUMENTATION: save conflict: cloud ${conflict.updatedAt} (had ${lastKnownCloudUpdatedAt}); re-applied ${reappliedGridKeys.length} taps; replaced: ${dropped.join(', ') || 'none'}`);
+  replaceState(merged);
+  // Partner XP came from the cloud copy: add back this device's taps, measured
+  // from the grid like an archived week's XP (daily bonuses included).
+  if (partnersFromCloud && reappliedGridKeys.length) {
+    const weeks = new Set(reappliedGridKeys.map(k => formatLocalDate(getWeekStart(new Date(k.slice(0, 10) + 'T00:00:00'), state.weekStartDay || 0))));
+    const weekXp = () => [...weeks].reduce((sum, w) => sum + calculateWeekXpEarned(w), 0);
+    const after = weekXp();
+    const mergedGrid = state.grid;
+    const mergedExcused = state.excused;
+    state.grid = cloud.grid || {};
+    state.excused = cloud.excused || {};
+    const before = weekXp();
+    state.grid = mergedGrid;
+    state.excused = mergedExcused;
+    if (after !== before) addXp(after - before, { quiet: true });
+  }
+  syncVaultStarsWithGrid();
+  lastKnownCloudUpdatedAt = conflict.updatedAt || null;
+  cloudBaseState = cloud;
+  currentViewingWeekStartDate = state.weekStartDate;
+  renderAfterCloudState(activeProfileId);
+  if (dropped.length) {
+    showCustomNotification(
+      "Chart Updated on Another Device 🔄",
+      "Every Pokéball tap was kept. Some other changes from this device were replaced by the newer chart, so please check it.",
+      null, false, null, '', "Got it", "pixel-btn info"
+    );
   }
 }
 
@@ -1668,7 +1780,13 @@ function syncConnectionBannerHeight() {
   document.documentElement.style.setProperty('--connection-banner-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
 }
 
-window.addEventListener('online', updateConnectionBanner);
+window.addEventListener('online', () => {
+  updateConnectionBanner();
+  if (activeProfileId && isCloudSavePending && !cloudSaveInFlight) {
+    cloudSaveRetryDelayMs = 10 * 1000;
+    runCloudSave(activeProfileId);
+  }
+});
 window.addEventListener('offline', updateConnectionBanner);
 window.addEventListener('resize', syncConnectionBannerHeight);
 
@@ -5806,6 +5924,23 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
     isLocalTestSite: () => !!useEmulator,
     archivedWeekMeetsEveryGoal: (weekStart) => archivedWeekMeetsEveryGoal(weekStart),
     resetNewWeekPrompt: () => { newWeekPromptedFor = null; },
+    // Revision-checked saves (TC149).
+    setSaveIfUnchangedMock: (fn) => {
+      saveProfileStateIfUnchangedFn = fn || ((profileId, localState, expectedUpdatedAt) => saveProfileStateIfUnchanged(profileId, localState, expectedUpdatedAt));
+    },
+    runCloudSave: (profileId) => runCloudSave(profileId),
+    setCloudBaseState: (base) => { cloudBaseState = base ? JSON.parse(JSON.stringify(base)) : null; },
+    getCloudBaseState: () => cloudBaseState,
+    isCloudSavePending: () => isCloudSavePending,
+    resetCloudSave: () => {
+      clearTimeout(cloudSaveRetryTimer);
+      cloudSaveRetryTimer = null;
+      cloudSaveInFlight = false;
+      cloudSaveQueued = false;
+      cloudSaveRetryDelayMs = 10 * 1000;
+      cloudBaseState = null;
+      lastKnownCloudUpdatedAt = null;
+    },
     // Connection banner (TC148).
     setOfflineMock: (value) => {
       isOfflineFn = (value === null || value === undefined) ? (() => navigator.onLine === false) : (() => !!value);

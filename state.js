@@ -244,6 +244,82 @@ export function getDefaultStateTemplate() {
   return t;
 }
 
+/* Concurrent-save merge (option B, owner 2026-11-25; docs/prd_week_over_start_new_week.md §11).
+   Cloud saves are revision-checked: a device may only save over the cloud copy it
+   last saw. When another device saved first, this three-way merge combines
+   base (the cloud copy this device last saw), local (this device's state) and
+   cloud (the newer copy). Rules, per top-level key:
+   - same in local and cloud, or changed on one side only: take that side;
+   - grid / excused / weeklyHistory changed on both: merged entry by entry, so
+     every Pokéball tap from both devices survives (same entry on both: cloud);
+   - partnersData / starVault on both: cloud's; the caller re-adds this device's
+     tap XP from the merged grid and re-syncs Vault stars;
+   - activeDay: this device's (it's which day this screen shows);
+   - anything else changed on both: cloud's, and the key is reported in dropped.
+   Pure: returns { merged, dropped, reappliedGridKeys, partnersFromCloud }. */
+const MERGE_ENTRY_KEYS = ['grid', 'excused', 'weeklyHistory'];
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function mergeEntries(base = {}, local = {}, cloud = {}, reapplied) {
+  const out = {};
+  const keys = new Set([...Object.keys(local || {}), ...Object.keys(cloud || {})]);
+  keys.forEach(k => {
+    const b = base ? base[k] : undefined;
+    const l = local ? local[k] : undefined;
+    const c = cloud ? cloud[k] : undefined;
+    let v;
+    if (sameJson(l, c) || sameJson(l, b)) v = c;
+    else if (sameJson(c, b)) { v = l; if (reapplied) reapplied.push(k); }
+    else v = c;
+    if (v !== undefined) out[k] = v;
+  });
+  return out;
+}
+
+export function mergeConcurrentStates(base, local, cloud) {
+  const merged = {};
+  const dropped = [];
+  const reappliedGridKeys = [];
+  let partnersFromCloud = false;
+  const keys = new Set([...Object.keys(local || {}), ...Object.keys(cloud || {})]);
+  keys.forEach(key => {
+    const b = base ? base[key] : undefined;
+    const l = local[key];
+    const c = cloud[key];
+    let v;
+    // XP and stars are counters: two devices each adding 5 XP can land on the
+    // same number, so "both changed" is checked before "same value".
+    const counterKey = key === 'partnersData' || key === 'starVault';
+    if (counterKey && base && !sameJson(l, b) && !sameJson(c, b)) {
+      v = c;
+      if (key === 'partnersData') partnersFromCloud = true;
+    } else if (sameJson(l, c)) v = c;
+    else if (sameJson(l, b)) v = c;
+    else if (sameJson(c, b)) {
+      v = l;
+      if (key === 'grid') reappliedGridKeys.push(...Object.keys(l || {}).filter(k => !sameJson((l || {})[k], (c || {})[k])));
+      if (key === 'grid' && c) Object.keys(c).filter(k => !(k in (l || {}))).forEach(k => reappliedGridKeys.push(k));
+    } else if (MERGE_ENTRY_KEYS.includes(key)) {
+      v = mergeEntries(b, l, c, key === 'grid' ? reappliedGridKeys : null);
+    } else if (key === 'partnersData' || key === 'starVault') {
+      v = c;
+      if (key === 'partnersData') partnersFromCloud = true;
+    } else if (key === 'activeDay') {
+      v = l;
+    } else {
+      v = c;
+      dropped.push(key);
+    }
+    if (v !== undefined) merged[key] = JSON.parse(JSON.stringify(v));
+  });
+  return { merged, dropped, reappliedGridKeys: [...new Set(reappliedGridKeys)], partnersFromCloud };
+}
+
+// A migrated deep copy, so a raw cloud copy compares like-for-like with state.
+export function migrateStateCopy(raw) {
+  return runMigrations(JSON.parse(JSON.stringify(raw)));
+}
+
 export function replaceState(newState) {
   let migrated = runMigrations(newState);
 

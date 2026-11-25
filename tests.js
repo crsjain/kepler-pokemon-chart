@@ -14147,6 +14147,142 @@ async function runSuite() {
         }
       }
 
+      // 149. Revision-checked saves (option B, owner 2026-11-25): a device never saves
+      //      over a newer cloud copy. A conflict merges both devices' taps, adds back
+      //      this device's tap XP, keeps the newer week structure, and retries.
+      //      Offline saves stay pending and retry.
+      if (__shouldRun('149')) {
+        console.log("Running Test Case 149: Revision-checked saves merge instead of overwriting...");
+        const helpers = window.__test_helpers__;
+        helpers.resetState();
+        await sleep(30);
+        const copy = o => JSON.parse(JSON.stringify(o));
+        const setAppState = (obj) => {
+          const st = window.__app_state__;
+          Object.keys(st).forEach(k => delete st[k]);
+          Object.assign(st, copy(obj));
+        };
+        const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const shift = (base, days) => { const dt = new Date(base + 'T00:00:00'); dt.setDate(dt.getDate() + days); return ymd(dt); };
+        try {
+          // A. The merge rules (pure).
+          const m = StateModule.mergeConcurrentStates(
+            { grid: { a: true }, excused: {}, weeklyHistory: { w1: { x: 1 } }, reward: 'Pizza', megaReward: 'Zoo', activeDay: 1, partnersData: { p: { xp: 10 } } },
+            { grid: { a: true, b: true }, excused: {}, weeklyHistory: { w1: { x: 1 }, w2: { x: 2 } }, reward: 'Tablet', megaReward: 'Park', activeDay: 3, partnersData: { p: { xp: 15 } } },
+            { grid: { a: true, c: true }, excused: {}, weeklyHistory: { w1: { x: 9 }, w3: { x: 3 } }, reward: 'Movie', megaReward: 'Zoo', activeDay: 2, partnersData: { p: { xp: 20 } } }
+          );
+          assert(m.merged.grid.a && m.merged.grid.b && m.merged.grid.c, "Taps from both devices survive");
+          assert(m.reappliedGridKeys.length === 1 && m.reappliedGridKeys[0] === 'b', `Only this device's tap is re-applied (got ${m.reappliedGridKeys})`);
+          assert(m.merged.weeklyHistory.w2 && m.merged.weeklyHistory.w3 && m.merged.weeklyHistory.w1.x === 9, "Archived weeks merge entry by entry; the cloud's edit of a shared week wins");
+          assert(m.merged.reward === 'Movie' && m.dropped.includes('reward'), "Both changed the reward: cloud's, reported");
+          assert(m.merged.megaReward === 'Park' && !m.dropped.includes('megaReward'), "Only this device changed the Mega reward: kept");
+          assert(m.merged.activeDay === 3, "This screen keeps its own day");
+          assert(m.partnersFromCloud === true, "Partner XP comes from the cloud copy (caller re-adds tap XP)");
+          const un = StateModule.mergeConcurrentStates({ grid: { a: true } }, { grid: { a: false } }, { grid: { a: true, c: true } });
+          assert(un.merged.grid.a === false && un.merged.grid.c === true, "An untick on this device survives too");
+
+          // B. Conflict on save: merge, add back tap XP, retry against the new copy.
+          helpers.setActiveProfileId('kepler_test');
+          let state = window.__app_state__;
+          state.weeklyClaimed = false;
+          const base = copy(state);
+          helpers.setCloudBaseState(base);
+          helpers.setLastKnownCloudUpdatedAt('T1');
+          const dayStr = state.weekStartDate;
+          const myKey = `${dayStr}-${state.tasks[0].id}`;
+          const phoneKey = `${shift(dayStr, 1)}-${state.tasks[1].id}`;
+          delete state.excused[myKey];
+          delete state.excused[phoneKey];
+          const cloudCopy = copy(base);
+          cloudCopy.grid[phoneKey] = true;
+          const pid = state.activePartnerInstanceId || '25';
+          cloudCopy.partnersData[pid].xp = (base.partnersData[pid].xp || 0) + 5;
+          state.grid[myKey] = true; // this device's tap
+          state.partnersData[pid].xp = (base.partnersData[pid].xp || 0) + 5;
+          const calls = [];
+          helpers.setSaveIfUnchangedMock(async (profileId, sent, expected) => {
+            calls.push({ expected, sent: copy(sent) });
+            if (calls.length === 1) return { ok: false, state: copy(cloudCopy), updatedAt: 'T2' };
+            return { ok: true, updatedAt: 'T3' };
+          });
+          helpers.setCloudSavePendingMock(true);
+          await helpers.runCloudSave('kepler_test');
+          state = window.__app_state__;
+          assert(calls.length === 2 && calls[0].expected === 'T1' && calls[1].expected === 'T2', `Saves against T1, then against the newer T2 (got ${calls.map(c => c.expected)})`);
+          assert(calls[1].sent.grid[myKey] === true && calls[1].sent.grid[phoneKey] === true, "The retried save carries both devices' taps");
+          assert(state.grid[myKey] === true && state.grid[phoneKey] === true, "Screen shows both taps");
+          const expectXp = (base.partnersData[pid].xp || 0) + 10;
+          const gotXp = state.partnersData[pid].xp + (state.partnersData[pid].level - base.partnersData[pid].level) * 100;
+          assert(gotXp === expectXp, `Partner XP counts both taps (want ${expectXp}, got ${gotXp})`);
+          assert(helpers.getLastKnownCloudUpdatedAt() === 'T3' && helpers.isCloudSavePending() === false, "Saved; nothing pending");
+          assert(![...document.querySelectorAll('.notif-modal')].some(n => n.textContent.includes('Another Device')), "Nothing replaced, so no notice");
+
+          // C. Last week's bug: the phone started the week (with Saturday's checks);
+          //    a stale tablet starts it again from its old copy.
+          helpers.resetState();
+          await sleep(30);
+          helpers.setActiveProfileId('kepler_test');
+          state = window.__app_state__;
+          const liveStart = state.weekStartDate;
+          const endedWeek = shift(liveStart, -7);
+          const satKey = `${shift(endedWeek, 6)}-${state.tasks[0].id}`;
+          state.weekStartDate = endedWeek;
+          state.activeDay = -1;
+          state.weeklyClaimed = true;
+          delete state.grid[satKey];
+          delete state.weeklyHistory[endedWeek];
+          const staleBase = copy(state);
+          // Phone: ticks Saturday, then starts the new week.
+          state.grid[satKey] = true;
+          helpers.resetWeekGrid(true);
+          await sleep(20);
+          const phone = copy(window.__app_state__);
+          // Tablet: never saw either, starts the week from its old copy.
+          setAppState(staleBase);
+          helpers.resetWeekGrid(true);
+          await sleep(20);
+          helpers.setCloudBaseState(staleBase);
+          helpers.setLastKnownCloudUpdatedAt('T1');
+          calls.length = 0;
+          helpers.setSaveIfUnchangedMock(async (profileId, sent, expected) => {
+            calls.push({ expected, sent: copy(sent) });
+            if (calls.length === 1) return { ok: false, state: copy(phone), updatedAt: 'T2' };
+            return { ok: true, updatedAt: 'T3' };
+          });
+          helpers.setCloudSavePendingMock(true);
+          await helpers.runCloudSave('kepler_test');
+          state = window.__app_state__;
+          assert(state.grid[satKey] === true && calls[1].sent.grid[satKey] === true, "Saturday's checks survive the stale tablet");
+          assert(state.weekStartDate === phone.weekStartDate, "Week matches the phone's");
+          assert(state.collectedBadges.length === phone.collectedBadges.length && state.megaWeeks === phone.megaWeeks, "No duplicate badge or extra Mega week");
+          assert(JSON.stringify(state.weeklyHistory[endedWeek]) === JSON.stringify(phone.weeklyHistory[endedWeek]), "Last week's archive is the phone's (with Saturday's XP)");
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+
+          // D. Offline: stays pending, nothing lost; a later attempt saves.
+          helpers.setSaveIfUnchangedMock(async () => { const e = new Error('offline'); e.code = 'unavailable'; throw e; });
+          helpers.setCloudSavePendingMock(true);
+          await helpers.runCloudSave('kepler_test');
+          assert(helpers.isCloudSavePending() === true, "Offline: the save stays pending");
+          helpers.setSaveIfUnchangedMock(async () => ({ ok: true, updatedAt: 'T4' }));
+          await helpers.runCloudSave('kepler_test');
+          assert(helpers.isCloudSavePending() === false && helpers.getLastKnownCloudUpdatedAt() === 'T4', "Back online: saved");
+
+          // E. A permanent error (e.g. signed out) stops retrying.
+          helpers.setSaveIfUnchangedMock(async () => { const e = new Error('nope'); e.code = 'permission-denied'; throw e; });
+          helpers.setCloudSavePendingMock(true);
+          await helpers.runCloudSave('kepler_test');
+          assert(helpers.isCloudSavePending() === false, "Permission error: not retried forever");
+        } finally {
+          helpers.setSaveIfUnchangedMock(null);
+          helpers.resetCloudSave();
+          helpers.resetConnectionBanner();
+          helpers.setActiveProfileId(null);
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+          helpers.resetState();
+          await sleep(30);
+        }
+      }
+
       if (__onlyFilter && __ranTests.size === 0) {
         throw new Error(`&only=${__params.get('only')} matched no test case`);
       }

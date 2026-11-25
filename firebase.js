@@ -311,6 +311,34 @@ export async function saveProfileStateToCloud(profileId, localState) {
   return updatedAt;
 }
 
+// Revision-checked save (option B, owner 2026-11-25). Saves only if the cloud
+// still holds the save this device last saw (profiles.<id>.updatedAt ===
+// expectedUpdatedAt). Otherwise nothing is written and the newer cloud copy comes
+// back for the caller to merge. Transactions need the server, so this rejects
+// while offline; the caller keeps the save pending and retries.
+// Returns { ok: true, updatedAt } or { ok: false, state, updatedAt }.
+export async function saveProfileStateIfUnchanged(profileId, localState, expectedUpdatedAt) {
+  if (!currentFamilyUid) return { ok: true, updatedAt: null };
+  const userDocRef = doc(db, 'users', currentFamilyUid);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(userDocRef);
+    const profile = snap.exists() ? ((snap.data().profiles || {})[profileId] || null) : null;
+    const cloudUpdatedAt = profile ? (profile.updatedAt || null) : null;
+    if (profile && profile.state && cloudUpdatedAt !== (expectedUpdatedAt || null)) {
+      return { ok: false, state: profile.state, updatedAt: cloudUpdatedAt };
+    }
+    const updatedAt = new Date().toISOString();
+    tx.update(userDocRef, {
+      [`profiles.${profileId}.state`]: localState,
+      [`profiles.${profileId}.name`]: localState.childName || profileId.split('_')[0],
+      [`profiles.${profileId}.partnerFamily`]: localState.partnerFamily || '25',
+      [`profiles.${profileId}.updatedAt`]: updatedAt,
+      updatedAt: updatedAt
+    });
+    return { ok: true, updatedAt };
+  });
+}
+
 // One child's state straight from the server, never the local cache. Used after
 // a device wakes up or reconnects, to find out whether another device saved
 // while it was away. Returns { state, updatedAt }, or null if the child is gone.
