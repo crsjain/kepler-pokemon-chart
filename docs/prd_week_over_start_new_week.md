@@ -195,3 +195,21 @@ Rough budget: ~2 s.
 - A Start New Week dialog left open across a sleep only resets if the child and week are unchanged; otherwise `Week Already Started 🚀`, nothing changed.
 
 **Not covered (option B, not built):** a tap made on an old copy while offline can still overwrite newer data on reconnect.
+
+## 10. Connection banner (owner 2026-11-25) — TC148
+
+**Why:** taps made offline live only in the open app's memory (memory-only Firestore cache; boot never paints from `localStorage`). Closing or refreshing the app before the internet returns loses them, and an offline device can't see the other device's changes.
+
+**Unsaved** = a cloud save the server hasn't confirmed (`isCloudSavePending`, set by `setCloudSavePending`). **Offline** = `navigator.onLine === false` / `online` + `offline` events. One fixed, full-width banner at the top (`#connection-banner`); the page moves down by its measured height (`--connection-banner-h`). Below modals, above the docks. Dark text on light fills; icon + words.
+
+| State | When | Copy (content designer, owner picked A) | Live region |
+|---|---|---|---|
+| `offline-unsaved` (amber) | offline + unsaved | 📡 **No internet. Keep this app open.** New taps will save when you're back online. | alert |
+| `offline` (slate) | offline, nothing waiting | 📡 **No internet right now** Changes made on other devices won't show until it's back. | status |
+| `stuck` (amber) | online, unsaved > 15 s | ⚠️ **Still trying to save** Check that your Wi-Fi works. Keep this app open. | alert |
+| `saving` (blue) | back online after a banner, still unsaved | 🔄 **Saving your taps…** | status |
+| `saved` (green) | recovered after any of the above; hides after 4 s | ✅ **All saved!** | status |
+
+- An awake, online device never sees a banner for routine saves.
+- The wake-up `📡 Syncing…` pill (§9) is suppressed while offline, so two messages never stack.
+- **Warn on close (owner):** `beforeunload` asks first while unsaved and offline or stuck. Browsers show their own wording; Android home-screen apps may skip it.

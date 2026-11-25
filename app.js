@@ -197,6 +197,21 @@ let documentHiddenAt = null;
 const FRESHNESS_HIDDEN_THRESHOLD_MS = 30 * 1000;
 let FRESHNESS_TIMEOUT_MS = 8000; // tests shorten it (setFreshnessTimeoutMock)
 const SYNC_INDICATOR_DELAY_MS = 500;
+
+/* Connection banner (owner 2026-11-25, docs/prd_week_over_start_new_week.md §10).
+   Taps made offline live only in the open app's memory (memory-only Firestore
+   cache; boot never paints from localStorage), so closing the app loses them.
+   One banner at the top says so: offline with taps waiting, offline with none,
+   saving after reconnect, a save stuck while "online", then "All saved!".
+   Unsaved = a cloud save the server hasn't confirmed (isCloudSavePending). TC148. */
+let cloudSavePendingSince = null;
+let connectionBannerState = null;
+let connectionProblemShown = false;
+let connectionStuckTimer = null;
+let connectionSavedTimer = null;
+let CONNECTION_STUCK_MS = 15 * 1000; // tests shorten (setConnectionTimingMock)
+let CONNECTION_SAVED_MS = 4000;
+let isOfflineFn = () => navigator.onLine === false; // tests swap (setOfflineMock)
 function getIdleTimeoutMs() {
   if (location.search.includes('runTests=true') || location.search.includes('runMigrationTest=true')) {
     return 200; // 200ms in test mode
@@ -861,26 +876,32 @@ function initFirebaseUI() {
     const debouncedCloudSave = debounceWithFlush((profileId, updatedState) => {
       saveProfileStateToCloud(profileId, updatedState)
         .then((updatedAt) => {
-          isCloudSavePending = false;
+          setCloudSavePending(false);
           // The cloud now holds this device's copy.
           if (updatedAt && profileId === activeProfileId) lastKnownCloudUpdatedAt = updatedAt;
         })
         .catch(err => {
           console.error("Cloud save failed:", err);
-          isCloudSavePending = false;
+          setCloudSavePending(false);
         });
     }, saveDebounceTime);
 
     // Hook up save observer to sync local state back to Firestore
     registerOnSave((updatedState) => {
       if (activeProfileId) {
-        isCloudSavePending = true;
+        setCloudSavePending(true);
         debouncedCloudSave(activeProfileId, updatedState);
       }
     });
 
-    window.addEventListener('beforeunload', () => {
+    window.addEventListener('beforeunload', (event) => {
       debouncedCloudSave.flush();
+      // Owner 2026-11-25: warn before closing with taps the cloud doesn't have.
+      // Browsers show their own wording; Android home-screen apps may skip it.
+      if (shouldWarnBeforeLeaving()) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
     });
 
     // Auth State Change Listener
@@ -1467,6 +1488,8 @@ function renderAfterCloudState(profileId) {
 
 /* Wake-up freshness check (see the note above lastKnownCloudUpdatedAt). */
 function showCloudSyncIndicator(text = '📡 Syncing…') {
+  // Offline, the connection banner already explains; never stack two messages.
+  if (isOfflineFn()) return;
   const el = document.getElementById('cloud-sync-indicator');
   if (!el) return;
   el.textContent = text;
@@ -1553,6 +1576,101 @@ async function runCloudFreshnessCheck(reason = '') {
     openStartNewWeekConfirm();
   }
 }
+
+/* Connection banner (see the note above cloudSavePendingSince). */
+const CONNECTION_BANNER_COPY = {
+  'offline-unsaved': { icon: '📡', title: 'No internet. Keep this app open.', sub: "New taps will save when you're back online.", role: 'alert' },
+  'offline': { icon: '📡', title: 'No internet right now', sub: "Changes made on other devices won't show until it's back.", role: 'status' },
+  'stuck': { icon: '⚠️', title: 'Still trying to save', sub: 'Check that your Wi-Fi works. Keep this app open.', role: 'alert' },
+  'saving': { icon: '🔄', title: 'Saving your taps…', sub: '', role: 'status' },
+  'saved': { icon: '✅', title: 'All saved!', sub: '', role: 'status' }
+};
+
+function setCloudSavePending(pending) {
+  isCloudSavePending = pending;
+  clearTimeout(connectionStuckTimer);
+  connectionStuckTimer = null;
+  if (pending) {
+    if (cloudSavePendingSince === null) cloudSavePendingSince = Date.now();
+    const left = Math.max(0, cloudSavePendingSince + CONNECTION_STUCK_MS - Date.now());
+    connectionStuckTimer = setTimeout(updateConnectionBanner, left + 50);
+  } else {
+    cloudSavePendingSince = null;
+  }
+  updateConnectionBanner();
+}
+
+function isCloudSaveStuck() {
+  return isCloudSavePending && cloudSavePendingSince !== null && Date.now() - cloudSavePendingSince >= CONNECTION_STUCK_MS;
+}
+
+function shouldWarnBeforeLeaving() {
+  return isCloudSavePending && (isOfflineFn() || isCloudSaveStuck());
+}
+
+function computeConnectionState() {
+  if (isOfflineFn()) return isCloudSavePending ? 'offline-unsaved' : 'offline';
+  if (isCloudSaveStuck()) return 'stuck';
+  if (isCloudSavePending && connectionProblemShown) return 'saving';
+  return null;
+}
+
+function updateConnectionBanner() {
+  let next = computeConnectionState();
+  if (next) {
+    connectionProblemShown = true;
+    clearTimeout(connectionSavedTimer);
+    connectionSavedTimer = null;
+  } else if (connectionProblemShown) {
+    // Recovered: confirm briefly, then get out of the way.
+    connectionProblemShown = false;
+    next = 'saved';
+    clearTimeout(connectionSavedTimer);
+    connectionSavedTimer = setTimeout(() => {
+      connectionSavedTimer = null;
+      renderConnectionBanner(computeConnectionState());
+    }, CONNECTION_SAVED_MS);
+  } else if (connectionBannerState === 'saved' && connectionSavedTimer) {
+    return; // let "All saved!" finish its few seconds
+  }
+  if (next && next !== 'saved') hideCloudSyncIndicator();
+  renderConnectionBanner(next);
+}
+
+function renderConnectionBanner(next) {
+  if (next === connectionBannerState) return;
+  connectionBannerState = next;
+  const el = document.getElementById('connection-banner');
+  if (!el) return;
+  el.classList.remove('is-offline-unsaved', 'is-offline', 'is-stuck', 'is-saving', 'is-saved');
+  if (!next) {
+    el.classList.add('hidden');
+    el.innerHTML = '';
+    document.body.classList.remove('has-connection-banner');
+    return;
+  }
+  const copy = CONNECTION_BANNER_COPY[next];
+  // A fresh live region per state, so assistive tech announces each change once.
+  el.innerHTML = `<span class="connection-banner-icon" aria-hidden="true">${copy.icon}</span>`
+    + `<span class="connection-banner-text" role="${copy.role}"><strong class="connection-banner-title">${copy.title}</strong>`
+    + (copy.sub ? ` <span class="connection-banner-sub">${copy.sub}</span>` : '')
+    + `</span>`;
+  el.classList.add(`is-${next}`);
+  el.classList.remove('hidden');
+  document.body.classList.add('has-connection-banner');
+  syncConnectionBannerHeight();
+}
+
+// The banner is fixed; the page moves down by its real height (1 or 2 lines).
+function syncConnectionBannerHeight() {
+  const el = document.getElementById('connection-banner');
+  if (!el || el.classList.contains('hidden')) return;
+  document.documentElement.style.setProperty('--connection-banner-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+}
+
+window.addEventListener('online', updateConnectionBanner);
+window.addEventListener('offline', updateConnectionBanner);
+window.addEventListener('resize', syncConnectionBannerHeight);
 
 // Screen back on. Only a long-enough absence can have missed another device's
 // saves; a quick glance away never waits.
@@ -5688,6 +5806,32 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
     isLocalTestSite: () => !!useEmulator,
     archivedWeekMeetsEveryGoal: (weekStart) => archivedWeekMeetsEveryGoal(weekStart),
     resetNewWeekPrompt: () => { newWeekPromptedFor = null; },
+    // Connection banner (TC148).
+    setOfflineMock: (value) => {
+      isOfflineFn = (value === null || value === undefined) ? (() => navigator.onLine === false) : (() => !!value);
+      updateConnectionBanner();
+    },
+    setCloudSavePendingMock: (pending, sinceMsAgo = 0) => {
+      if (pending && sinceMsAgo) cloudSavePendingSince = Date.now() - sinceMsAgo;
+      setCloudSavePending(!!pending);
+    },
+    setConnectionTimingMock: (timing) => {
+      CONNECTION_STUCK_MS = (timing && timing.stuckMs) || 15 * 1000;
+      CONNECTION_SAVED_MS = (timing && timing.savedMs) || 4000;
+    },
+    getConnectionBannerState: () => connectionBannerState,
+    shouldWarnBeforeLeaving: () => shouldWarnBeforeLeaving(),
+    resetConnectionBanner: () => {
+      clearTimeout(connectionStuckTimer);
+      clearTimeout(connectionSavedTimer);
+      connectionStuckTimer = null;
+      connectionSavedTimer = null;
+      isCloudSavePending = false;
+      cloudSavePendingSince = null;
+      connectionProblemShown = false;
+      isOfflineFn = () => navigator.onLine === false;
+      renderConnectionBanner(null);
+    },
     // Wake-up freshness check (TC147).
     setFetchProfileFromServerMock: (fn) => {
       fetchProfileFromServerFn = fn || ((profileId) => Promise.resolve(null));

@@ -6814,6 +6814,93 @@ body.has-banner .mini-hud.visible {
 }
 
 /* @section grace-dock: parent grace / Fix last week dock */
+/* Connection banner (app.js updateConnectionBanner, owner 2026-11-25). Fixed to the
+   top, full width; the page moves down by its measured height
+   (--connection-banner-h) so it never covers the header. Below modals (1000),
+   above the docks (998). Dark text on light fills in every state and theme, with
+   icon + words so colour is never the only signal. Sits under #env-banner (36px)
+   on emulator / staging. */
+.connection-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  padding-top: max(8px, env(safe-area-inset-top, 8px));
+  background: #e2e8f0;
+  color: #1e293b;
+  border-bottom: 2px solid #94a3b8;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+
+.connection-banner.hidden {
+  display: none !important;
+}
+
+.connection-banner-icon {
+  flex: 0 0 auto;
+  font-size: 1.15rem;
+}
+
+.connection-banner-text {
+  min-width: 0;
+}
+
+.connection-banner-title {
+  font-weight: 700;
+}
+
+/* Taps waiting / stuck: amber, the one state that asks for action. */
+.connection-banner.is-offline-unsaved,
+.connection-banner.is-stuck {
+  background: #fde68a;
+  border-bottom-color: #d97706;
+}
+
+.connection-banner.is-saving {
+  background: #dbeafe;
+  border-bottom-color: #60a5fa;
+  color: #1e3a8a;
+}
+
+.connection-banner.is-saved {
+  background: #dcfce7;
+  border-bottom-color: #4ade80;
+  color: #14532d;
+}
+
+body.has-connection-banner {
+  padding-top: calc(var(--connection-banner-h, 44px) + 20px);
+}
+
+body.has-banner .connection-banner {
+  top: 36px;
+}
+
+body.has-banner.has-connection-banner {
+  padding-top: calc(var(--connection-banner-h, 44px) + 56px) !important;
+}
+
+/* Phones: headline on its own line, the hint under it. */
+@media (max-width: 520px) {
+  .connection-banner {
+    font-size: 0.9rem;
+  }
+
+  .connection-banner-sub {
+    display: block;
+  }
+}
+
 /* Wake-up freshness check pill (app.js runCloudFreshnessCheck). Top centre, so it
    never covers the bottom docks; dark slate with white text in both themes.
    Above modals so a held Start New Week tap is acknowledged. */

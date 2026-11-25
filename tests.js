@@ -14055,6 +14055,98 @@ async function runSuite() {
         }
       }
 
+      // 148. Connection banner (owner 2026-11-25): offline with taps waiting, offline
+      //      with none, saving after reconnect, stuck while "online", "All saved!",
+      //      warn-on-close, and never a banner on an awake, online device.
+      if (__shouldRun('148')) {
+        console.log("Running Test Case 148: Connection banner (offline / unsaved / saving / all saved)...");
+        const helpers = window.__test_helpers__;
+        helpers.resetState();
+        await sleep(30);
+        const banner = document.getElementById('connection-banner');
+        const pillEl = document.getElementById('cloud-sync-indicator');
+        const isShown = el => !el.classList.contains('hidden') && el.getBoundingClientRect().height > 0;
+        const textRole = () => { const t = banner.querySelector('.connection-banner-text'); return t ? t.getAttribute('role') : null; };
+        const bodyPad = () => parseFloat(getComputedStyle(document.body).paddingTop);
+        try {
+          helpers.resetConnectionBanner();
+          helpers.setConnectionTimingMock({ stuckMs: 5000, savedMs: 150 });
+          const basePad = bodyPad();
+          assert(!!banner && !isShown(banner) && helpers.getConnectionBannerState() === null, "Online, nothing waiting: no banner");
+          assert(banner.getAttribute('style') === null, "Banner has no inline style");
+
+          // A normal save on an awake, online device never shows anything.
+          helpers.setCloudSavePendingMock(true);
+          assert(!isShown(banner) && helpers.shouldWarnBeforeLeaving() === false, "Online save in flight: no banner, no close warning");
+          helpers.setCloudSavePendingMock(false);
+          assert(!isShown(banner), "Online save confirmed: still no banner (no 'All saved!' for routine saves)");
+
+          // Offline, nothing waiting.
+          helpers.setOfflineMock(true);
+          await sleep(20);
+          assert(helpers.getConnectionBannerState() === 'offline' && isShown(banner), "Offline: banner shows");
+          assert(banner.textContent.includes('No internet right now') && banner.textContent.includes("won't show until it's back"), `Offline copy (got "${banner.textContent}")`);
+          assert(textRole() === 'status', "Offline, nothing waiting: polite");
+          assert(banner.querySelector('.connection-banner-icon').getAttribute('aria-hidden') === 'true', "Icon is decorative");
+          assert(document.body.classList.contains('has-connection-banner') && bodyPad() > basePad, `Page moves down for the banner (${basePad}px -> ${bodyPad()}px)`);
+          const r = banner.getBoundingClientRect();
+          assert(r.top >= 0 && r.width >= document.documentElement.clientWidth - 1, "Banner spans the top of the screen");
+          assert(helpers.shouldWarnBeforeLeaving() === false, "Offline with nothing waiting: no close warning");
+
+          // Offline with a tap waiting.
+          helpers.setCloudSavePendingMock(true);
+          await sleep(20);
+          assert(helpers.getConnectionBannerState() === 'offline-unsaved', "Offline + unsaved tap: warning state");
+          assert(banner.textContent.includes('No internet. Keep this app open.') && banner.textContent.includes("New taps will save when you're back online."), `Approved copy A (got "${banner.textContent}")`);
+          assert(textRole() === 'alert', "Unsaved taps: announced assertively");
+          assert(getComputedStyle(banner).backgroundColor === 'rgb(253, 230, 138)' && getComputedStyle(banner).color === 'rgb(30, 41, 59)', "Amber with dark text");
+          assert(helpers.shouldWarnBeforeLeaving() === true, "Closing now asks first");
+
+          // Wake-up sync pill never stacks on the offline banner.
+          helpers.setActiveProfileId('kepler_test');
+          helpers.setFetchProfileFromServerMock(() => new Promise(() => {}));
+          helpers.runCloudFreshnessCheck('test');
+          await sleep(650, true); // real time: the pill would show after 0.5 s
+          assert(!isShown(pillEl), "Offline: the Syncing… pill stays hidden under the banner");
+          helpers.setFetchProfileFromServerMock(null);
+          helpers.resetCloudFreshness();
+          helpers.setActiveProfileId(null);
+
+          // Back online, still uploading.
+          helpers.setOfflineMock(false);
+          await sleep(20);
+          assert(helpers.getConnectionBannerState() === 'saving' && banner.textContent.includes('Saving your taps'), "Reconnected: Saving your taps…");
+          assert(textRole() === 'status' && helpers.shouldWarnBeforeLeaving() === false, "Saving: polite, no close warning");
+
+          // Server confirms: All saved!, then hides.
+          helpers.setCloudSavePendingMock(false);
+          await sleep(20);
+          assert(helpers.getConnectionBannerState() === 'saved' && banner.textContent.includes('All saved!'), "All saved! confirmation");
+          assert(getComputedStyle(banner).backgroundColor === 'rgb(220, 252, 231)', "Saved is green");
+          await sleep(250, true);
+          assert(helpers.getConnectionBannerState() === null && !isShown(banner) && !document.body.classList.contains('has-connection-banner'), "All saved! hides by itself");
+
+          // Online but a save is stuck (e.g. Wi-Fi with no internet).
+          helpers.setConnectionTimingMock({ stuckMs: 120, savedMs: 150 });
+          helpers.setCloudSavePendingMock(true);
+          assert(!isShown(banner), "Not stuck yet: no banner");
+          await sleep(220, true);
+          assert(helpers.getConnectionBannerState() === 'stuck' && banner.textContent.includes('Still trying to save') && banner.textContent.includes('Check that your Wi-Fi works'), "Stuck save: Still trying to save");
+          assert(textRole() === 'alert' && helpers.shouldWarnBeforeLeaving() === true, "Stuck: assertive and warns on close");
+          helpers.setCloudSavePendingMock(false);
+          await sleep(20);
+          assert(helpers.getConnectionBannerState() === 'saved', "Stuck save lands: All saved!");
+        } finally {
+          helpers.setFetchProfileFromServerMock(null);
+          helpers.resetCloudFreshness();
+          helpers.setActiveProfileId(null);
+          helpers.setConnectionTimingMock(null);
+          helpers.resetConnectionBanner();
+          helpers.resetState();
+          await sleep(30);
+        }
+      }
+
       if (__onlyFilter && __ranTests.size === 0) {
         throw new Error(`&only=${__params.get('only')} matched no test case`);
       }
