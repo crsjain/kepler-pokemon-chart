@@ -243,3 +243,11 @@ Then the save retries against the new copy (up to 4 attempts, then a timed retry
 - **H4, closing the app:** the debounced save also flushes on `visibilitychange` → hidden and on `pagehide`, while the page can still finish the transaction.
 - **H9, layout:** "All saved!" waits to hide until 1.5 s after the last screen touch, so the page never moves under a finger. The mini-HUD moves below the banner.
 - **Accepted as edge cases (owner 2026-11-28):** a badge lost when the final checks were made on an offline device while the other device started the week; no conflict reporting or undo UI (revisit if seen in prod).
+
+### 11.2 Should-fix items (2026-11-28)
+
+- **H3, completed past week:** after a merge, an archived week touched by this device's re-applied ticks gets its `xpEarned` recomputed. If it's the most recent archived week, it was unwon and it now meets every goal, the existing "🎉 LAST WEEK NOW MEETS EVERY GOAL" parent notice shows. Past weeks still never gain a badge.
+- **H5:** a merge during Fix last week keeps showing the week being fixed. Notices wait until no dialog is open (`whenScreenClear`).
+- **N1:** when the wake-up check finds a newer cloud copy while a save is waiting, it keeps the Start New Week hold until that save lands and merges (`freshnessWaitingForSave`, released from `setCloudSavePending(false)`).
+- **Parent note:** the "Chart Updated on Another Device" modal is replaced by `#sync-note`, a quiet slate strip at the bottom (parent domain, UX Rule 17; it moves above the grace dock when that is showing): "🔄 **Updated from your other device** Every Pokéball tap was kept. The other device's <what> replaced this one's." with a **Got it** button. There is no history or undo (owner).
+- **Celebrations:** no change was needed. `addXp(..., { quiet: true })` only silences the devolve notice; a level-up or evolution reached through a merge still plays its celebration.

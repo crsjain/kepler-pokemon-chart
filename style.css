@@ -6910,6 +6910,57 @@ body.has-banner.has-connection-banner .mini-hud.visible {
   }
 }
 
+/* Sync note (app.js showSyncNote): a merge replaced something on this device.
+   Parent domain at the bottom (UX Rule 17), same slate language as the docks;
+   sits above the grace dock when that is showing. */
+.sync-note {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 998;
+  width: min(640px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 16px;
+  background: #1e293b;
+  color: #ffffff;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.3);
+}
+
+.sync-note.hidden {
+  display: none !important;
+}
+
+.sync-note-icon {
+  flex: 0 0 auto;
+  font-size: 1.2rem;
+}
+
+.sync-note-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sync-note-title {
+  font-weight: 700;
+}
+
+.sync-note-btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin: 0;
+}
+
+body:has(#parent-grace-dock:not(.hidden)) .sync-note {
+  bottom: calc(max(18px, env(safe-area-inset-bottom, 18px)) + 72px);
+}
+
 /* Wake-up freshness check pill (app.js runCloudFreshnessCheck). Top centre, so it
    never covers the bottom docks; dark slate with white text in both themes.
    Above modals so a held Start New Week tap is acknowledged. */

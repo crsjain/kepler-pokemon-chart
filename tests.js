@@ -14300,7 +14300,76 @@ async function runSuite() {
           assert(state.weekStartDate === phone.weekStartDate, "Week matches the phone's");
           assert(state.collectedBadges.length === phone.collectedBadges.length && state.megaWeeks === phone.megaWeeks, "No duplicate badge or extra Mega week");
           assert(JSON.stringify(state.weeklyHistory[endedWeek]) === JSON.stringify(phone.weeklyHistory[endedWeek]), "Last week's archive is the phone's (with Saturday's XP)");
+          const syncNote = document.getElementById('sync-note');
+          assert(!syncNote.classList.contains('hidden') && syncNote.textContent.includes('Every Pokéball tap was kept'), "A quiet parent note at the bottom says what was replaced");
+          assert(![...document.querySelectorAll('.notif-modal')].some(n => n.textContent.includes('Another Device')), "No kids'-screen pop-up for it");
+          const noteRect = syncNote.getBoundingClientRect();
+          assert(noteRect.bottom > window.innerHeight - 120, "The note sits at the bottom (parent domain)");
+          document.getElementById('sync-note-ok-btn').click();
+          await sleep(20);
+          assert(syncNote.classList.contains('hidden'), "Got it dismisses the note");
+          helpers.showSyncNote(['week', 'reward', 'tasks']);
+          assert(syncNote.textContent.includes("the week and badge, the reward pick and activities"), `Note names what was replaced (got "${syncNote.textContent}")`);
+          document.getElementById('sync-note-ok-btn').click();
           document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+
+          // Review H3: the phone saved last week as unwon; the offline tablet's late
+          // Saturday tick completes it. The archive's XP refreshes and the parent
+          // gets the "last week now meets every goal" notice.
+          helpers.resetState();
+          await sleep(30);
+          helpers.setActiveProfileId('kepler_test');
+          state = window.__app_state__;
+          const live3 = state.weekStartDate;
+          const ended3 = shift(live3, -7);
+          const sat3 = `${shift(ended3, 6)}-${state.tasks[0].id}`;
+          state.weekStartDate = ended3;
+          state.activeDay = -1;
+          state.weeklyClaimed = false;
+          state.excused = {};
+          for (let d = 0; d < 7; d++) state.tasks.forEach(t => { state.grid[`${shift(ended3, d)}-${t.id}`] = true; });
+          delete state.grid[sat3];
+          delete state.weeklyHistory[ended3];
+          const base3 = copy(state);
+          helpers.resetWeekGrid(true); // phone: starts the week without Saturday's tick
+          await sleep(20);
+          const phone3 = copy(window.__app_state__);
+          assert(phone3.weeklyHistory[ended3] && phone3.weeklyHistory[ended3].weeklyClaimed === false, "Phone saved last week as unwon");
+          setAppState(base3);
+          window.__app_state__.grid[sat3] = true; // tablet: the late Saturday tick
+          helpers.setCloudBaseState(base3);
+          helpers.setLastKnownCloudUpdatedAt('T1');
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+          document.querySelectorAll('.modal:not(.hidden)').forEach(m => m.classList.add('hidden'));
+          calls.length = 0;
+          helpers.setSaveIfUnchangedMock(async (profileId, sent, expected) => {
+            calls.push({ expected });
+            if (calls.length === 1) return { ok: false, state: copy(phone3), updatedAt: 'T2' };
+            return { ok: true, updatedAt: 'T3' };
+          });
+          helpers.setCloudSavePendingMock(true);
+          await helpers.runCloudSave('kepler_test');
+          state = window.__app_state__;
+          assert(state.weekStartDate === phone3.weekStartDate && state.grid[sat3] === true, "New week kept; Saturday's tick kept");
+          assert(state.weeklyHistory[ended3].xpEarned > phone3.weeklyHistory[ended3].xpEarned, `Last week's XP refreshed (${phone3.weeklyHistory[ended3].xpEarned} -> ${state.weeklyHistory[ended3].xpEarned})`);
+          assert(state.weeklyHistory[ended3].weeklyClaimed === false, "Past weeks never gain a badge afterwards (owner rule)");
+          assert([...document.querySelectorAll('.notif-modal')].some(n => n.textContent.includes('LAST WEEK NOW MEETS EVERY GOAL')), "Parent is told last week now meets every goal");
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+
+          // Review N1: the wake-up check finds a newer copy while a save is waiting;
+          // the hold stays until that save lands.
+          helpers.resetCloudFreshness();
+          helpers.setLastKnownCloudUpdatedAt('T3');
+          helpers.setFetchProfileFromServerMock(() => Promise.resolve({ state: copy(window.__app_state__), updatedAt: 'T9' }));
+          helpers.setCloudSavePendingMock(true);
+          await helpers.runCloudFreshnessCheck('test');
+          assert(helpers.isCloudFreshnessCheckPending() === true, "Newer cloud copy + waiting save: still holding Start New Week");
+          helpers.setCloudSavePendingMock(false);
+          await sleep(20, true);
+          assert(helpers.isCloudFreshnessCheckPending() === false, "The save landed: hold released");
+          helpers.setFetchProfileFromServerMock(null);
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+          document.querySelectorAll('.modal:not(.hidden)').forEach(m => m.classList.add('hidden'));
 
           // Review H8: switching child mid-save never sends one child's state as another's.
           calls.length = 0;

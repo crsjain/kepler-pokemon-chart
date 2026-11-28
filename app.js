@@ -197,6 +197,9 @@ let isCloudSavePending = false;
 let lastKnownCloudUpdatedAt = null;
 let isCloudFreshnessCheckPending = false;
 let freshnessCheckInFlight = false;
+// The wake-up check found a newer cloud copy while a save was waiting: the hold
+// stays until that save has merged with it (review N1).
+let freshnessWaitingForSave = false;
 let startWeekRequestedDuringSync = false;
 let cloudSyncIndicatorTimer = null;
 let documentHiddenAt = null;
@@ -1434,6 +1437,7 @@ function selectProfile(profileId) {
   clearTimeout(cloudSaveRetryTimer);
   cloudSaveRetryTimer = null;
   isCloudFreshnessCheckPending = false;
+  freshnessWaitingForSave = false;
   startWeekRequestedDuringSync = false;
   hideCloudSyncIndicator();
   currentViewingWeekStartDate = null;
@@ -1597,8 +1601,12 @@ async function runCloudFreshnessCheck(reason = '') {
   const cloudUpdatedAt = result ? (result.updatedAt || null) : null;
   if (result && cloudUpdatedAt !== lastKnownCloudUpdatedAt) {
     if (isCloudSavePending) {
-      // A local save is already on its way and will win; nothing safe to merge.
-      console.warn('Cloud freshness check: cloud is newer but a local save is pending.');
+      // A save is waiting: it will merge with the newer copy. Keep the hold until
+      // it lands, so Start New Week never acts on the old copy (review N1).
+      console.log('Cloud freshness check: cloud is newer; holding until the waiting save merges.');
+      freshnessWaitingForSave = true;
+      hideCloudSyncIndicator();
+      return;
     } else {
       console.log(`INSTRUMENTATION: cloud freshness (${reason}): newer cloud copy ${cloudUpdatedAt} (had ${lastKnownCloudUpdatedAt}); loading it.`);
       replaceState(result.state);
@@ -1609,9 +1617,14 @@ async function runCloudFreshnessCheck(reason = '') {
     }
   }
 
+  releaseFreshnessHold();
+}
+
+// The copy is current: lift the wake-up hold and run the checks that were held.
+function releaseFreshnessHold() {
+  freshnessWaitingForSave = false;
   isCloudFreshnessCheckPending = false;
   hideCloudSyncIndicator();
-  // The copy is current: run the checks that were held.
   clearActiveDayIfWeekOver();
   const requested = startWeekRequestedDuringSync;
   startWeekRequestedDuringSync = false;
@@ -1701,18 +1714,60 @@ function resolveCloudConflict(conflict) {
     state.excused = mergedExcused;
     if (after !== before) addXp(after - before, { quiet: true });
   }
+  // Ticks that landed in an already-saved week (review H3): refresh its XP, and
+  // if last week now meets every goal, tell the parent as Fix last week does.
+  let lastWeekNowComplete = null;
+  const lastArchived = getLastArchivedInterval();
+  new Set(reappliedGridKeys.map(k => formatLocalDate(getWeekStart(new Date(k.slice(0, 10) + 'T00:00:00'), state.weekStartDay || 0))))
+    .forEach(w => {
+      const history = state.weeklyHistory[w];
+      if (!history || w === state.weekStartDate) return;
+      history.xpEarned = calculateWeekXpEarned(w);
+      if (!history.weeklyClaimed && lastArchived && lastArchived.startDate === w && archivedWeekMeetsEveryGoal(w)) {
+        lastWeekNowComplete = history;
+      }
+    });
   syncVaultStarsWithGrid();
   lastKnownCloudUpdatedAt = conflict.updatedAt || null;
   cloudBaseState = cloud;
-  currentViewingWeekStartDate = state.weekStartDate;
+  // Fix last week keeps showing the week being fixed (review H5).
+  if (!isLastWeekEditActive()) currentViewingWeekStartDate = state.weekStartDate;
   renderAfterCloudState(activeProfileId);
-  if (dropped.length) {
-    showCustomNotification(
-      "Chart Updated on Another Device 🔄",
-      "Every Pokéball tap was kept. Some other changes from this device were replaced by the newer chart, so please check it.",
-      null, false, null, '', "Got it", "pixel-btn info"
-    );
+  if (dropped.length) showSyncNote(dropped);
+  if (lastWeekNowComplete) {
+    const history = lastWeekNowComplete;
+    whenScreenClear(() => showLastWeekCompleteNotice(history));
   }
+}
+
+// Runs fn once no dialog is open, so a notice never stacks on one (review H5).
+function whenScreenClear(fn, triesLeft = 300) {
+  if (!document.querySelector('.modal:not(.hidden)') || triesLeft <= 0) { fn(); return; }
+  setTimeout(() => whenScreenClear(fn, triesLeft - 1), 1000);
+}
+
+/* Parent note after a merge replaced something (review item 8, owner 2026-11-28).
+   A quiet strip at the bottom (parent domain, UX Rule 17), never a kids'-screen
+   modal; it names what was replaced. No undo or history (owner: revisit if seen). */
+const SYNC_NOTE_NAMES = {
+  week: 'the week and badge',
+  reward: 'the reward pick',
+  megaReward: 'the Mega reward pick',
+  partnersData: 'a partner change',
+  activePartnerInstanceId: 'the partner choice',
+  partnerFamily: 'the partner choice',
+  tasks: 'activities',
+  weeklyRewardOptions: 'reward options',
+  megaRewardOptions: 'reward options'
+};
+
+function showSyncNote(dropped) {
+  const el = document.getElementById('sync-note');
+  if (!el) return;
+  const names = [...new Set(dropped.map(k => SYNC_NOTE_NAMES[k] || 'a setting'))];
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+  el.querySelector('.sync-note-sub').textContent = `Every Pokéball tap was kept. The other device's ${list} replaced this one's.`;
+  el.classList.remove('hidden');
 }
 
 /* Connection banner (see the note above cloudSavePendingSince). */
@@ -1734,6 +1789,7 @@ function setCloudSavePending(pending) {
     connectionStuckTimer = setTimeout(updateConnectionBanner, left + 50);
   } else {
     cloudSavePendingSince = null;
+    if (freshnessWaitingForSave && isCloudFreshnessCheckPending) setTimeout(releaseFreshnessHold, 0);
   }
   updateConnectionBanner();
 }
@@ -1822,6 +1878,12 @@ window.addEventListener('online', () => {
 window.addEventListener('offline', updateConnectionBanner);
 document.addEventListener('pointerdown', () => { lastPointerDownAt = Date.now(); }, { capture: true, passive: true });
 window.addEventListener('resize', syncConnectionBannerHeight);
+document.addEventListener('click', (e) => {
+  if (e.target && e.target.id === 'sync-note-ok-btn') {
+    const note = document.getElementById('sync-note');
+    if (note) note.classList.add('hidden');
+  }
+});
 
 // Screen back on. Only a long-enough absence can have missed another device's
 // saves; a quick glance away never waits.
@@ -5989,6 +6051,7 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
       CONNECTION_HIDE_TOUCH_GRACE_MS = (timing && timing.touchGraceMs) || 1500;
     },
     getConnectionBannerState: () => connectionBannerState,
+    showSyncNote: (dropped) => showSyncNote(dropped),
     noteScreenTouch: () => { lastPointerDownAt = Date.now(); },
     shouldWarnBeforeLeaving: () => shouldWarnBeforeLeaving(),
     resetConnectionBanner: () => {
@@ -6016,6 +6079,7 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
     openStartNewWeekConfirm: () => openStartNewWeekConfirm(),
     resetCloudFreshness: () => {
       isCloudFreshnessCheckPending = false;
+      freshnessWaitingForSave = false;
       freshnessCheckInFlight = false;
       startWeekRequestedDuringSync = false;
       hideCloudSyncIndicator();
