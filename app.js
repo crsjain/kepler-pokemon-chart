@@ -232,6 +232,11 @@ let cloudSaveRetryDelayMs = 10 * 1000;
 const CLOUD_SAVE_MAX_ATTEMPTS = 4;
 const CLOUD_SAVE_RETRY_MAX_MS = 60 * 1000;
 const PERMANENT_SAVE_ERRORS = ['permission-denied', 'unauthenticated', 'invalid-argument', 'not-found'];
+// Sends any debounced save now (set up with the save pipeline; no-op in test mode).
+let flushCloudSaveFn = () => {};
+// Last screen touch, so "All saved!" never moves the page under a finger (review H9).
+let lastPointerDownAt = 0;
+let CONNECTION_HIDE_TOUCH_GRACE_MS = 1500; // tests shorten (setConnectionTimingMock)
 function getIdleTimeoutMs() {
   if (location.search.includes('runTests=true') || location.search.includes('runMigrationTest=true')) {
     return 200; // 200ms in test mode
@@ -905,6 +910,15 @@ function initFirebaseUI() {
       }
     });
 
+    flushCloudSaveFn = () => debouncedCloudSave.flush();
+    // Save as soon as the app is hidden or closing, while the page can still run
+    // the save's round trips; beforeunload is too late and often skipped on
+    // Android home-screen apps (review H4).
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') debouncedCloudSave.flush();
+    });
+    window.addEventListener('pagehide', () => debouncedCloudSave.flush());
+
     window.addEventListener('beforeunload', (event) => {
       debouncedCloudSave.flush();
       // Owner 2026-11-25: warn before closing with taps the cloud doesn't have.
@@ -1408,6 +1422,11 @@ function selectProfile(profileId) {
   // seconds after the hold and would otherwise write into the profile that
   // happens to be active when it lands.
   resetShopSession();
+  // Send the previous child's waiting save while it's still the active child,
+  // then start clean, so one child's state can never be saved as another's (review H8).
+  flushCloudSaveFn();
+  cloudSaveQueued = false;
+  setCloudSavePending(false);
   activeProfileId = profileId;
   // A fresh subscription starts below; forget the last child's wake-up check.
   lastKnownCloudUpdatedAt = null;
@@ -1431,14 +1450,18 @@ function selectProfile(profileId) {
   
   subscribeToProfileStateFn(profileId, (cloudState, cloudUpdatedAt = null) => {
     if (cloudState) {
-      if (isCloudSavePending) {
+      // The first copy for this child always loads: without it there's nothing
+      // to check saves against.
+      if (isCloudSavePending && cloudBaseState !== null) {
         console.log("Ignoring cloud state update because local write is pending.");
         return;
       }
       // Sync cloud state to state.js memory
       replaceState(cloudState);
       lastKnownCloudUpdatedAt = cloudUpdatedAt;
+      const hadNoBase = cloudBaseState === null;
       cloudBaseState = JSON.parse(JSON.stringify(state));
+      if (hadNoBase && isCloudSavePending) setTimeout(() => runCloudSave(profileId), 0);
       
       if (isProfileFirstLoad) {
         isProfileFirstLoad = false;
@@ -1614,6 +1637,9 @@ function scheduleCloudSaveRetry() {
 
 async function runCloudSave(profileId) {
   if (!profileId || profileId !== activeProfileId) return;
+  // No cloud copy seen yet for this child: nothing to check against, so wait for
+  // the first snapshot (it kicks the save) rather than guess (review H8).
+  if (cloudBaseState === null) return;
   if (cloudSaveInFlight) { cloudSaveQueued = true; return; }
   cloudSaveInFlight = true;
   clearTimeout(cloudSaveRetryTimer);
@@ -1738,10 +1764,16 @@ function updateConnectionBanner() {
     connectionProblemShown = false;
     next = 'saved';
     clearTimeout(connectionSavedTimer);
-    connectionSavedTimer = setTimeout(() => {
+    const hideWhenUntouched = () => {
+      const sinceTouch = Date.now() - lastPointerDownAt;
+      if (sinceTouch < CONNECTION_HIDE_TOUCH_GRACE_MS) {
+        connectionSavedTimer = setTimeout(hideWhenUntouched, CONNECTION_HIDE_TOUCH_GRACE_MS - sinceTouch);
+        return;
+      }
       connectionSavedTimer = null;
       renderConnectionBanner(computeConnectionState());
-    }, CONNECTION_SAVED_MS);
+    };
+    connectionSavedTimer = setTimeout(hideWhenUntouched, CONNECTION_SAVED_MS);
   } else if (connectionBannerState === 'saved' && connectionSavedTimer) {
     return; // let "All saved!" finish its few seconds
   }
@@ -1788,6 +1820,7 @@ window.addEventListener('online', () => {
   }
 });
 window.addEventListener('offline', updateConnectionBanner);
+document.addEventListener('pointerdown', () => { lastPointerDownAt = Date.now(); }, { capture: true, passive: true });
 window.addEventListener('resize', syncConnectionBannerHeight);
 
 // Screen back on. Only a long-enough absence can have missed another device's
@@ -5953,8 +5986,10 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
     setConnectionTimingMock: (timing) => {
       CONNECTION_STUCK_MS = (timing && timing.stuckMs) || 15 * 1000;
       CONNECTION_SAVED_MS = (timing && timing.savedMs) || 4000;
+      CONNECTION_HIDE_TOUCH_GRACE_MS = (timing && timing.touchGraceMs) || 1500;
     },
     getConnectionBannerState: () => connectionBannerState,
+    noteScreenTouch: () => { lastPointerDownAt = Date.now(); },
     shouldWarnBeforeLeaving: () => shouldWarnBeforeLeaving(),
     resetConnectionBanner: () => {
       clearTimeout(connectionStuckTimer);
@@ -5964,6 +5999,7 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
       isCloudSavePending = false;
       cloudSavePendingSince = null;
       connectionProblemShown = false;
+      lastPointerDownAt = 0;
       isOfflineFn = () => navigator.onLine === false;
       renderConnectionBanner(null);
     },

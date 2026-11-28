@@ -233,3 +233,13 @@ Then the save retries against the new copy (up to 4 attempts, then a timed retry
 **Still unconditional:** Wipe progress (`saveProfileStateToCloud`), Restore Everything (`importFamilyData`), and the rewards editor's options write (which bumps `updatedAt`, so the device's next save merges against it).
 
 **Example (the Nov 21 bug):** phone ticks Saturday and starts the week; a stale tablet starts it again. The tablet's save conflicts; the merge keeps Saturday's checks, the phone's week, badge, Mega count and archive, and the tablet's duplicate badge roll is replaced (notice shown).
+
+### 11.1 Review fixes (Feature Review Panel, 2026-11-27/28)
+
+- **H8, switching child mid-save:** `selectProfile` flushes the old child's debounced save while it is still active, then clears `isCloudSavePending` / `cloudSaveQueued`. `runCloudSave` never sends while there is no `cloudBaseState`. The first snapshot for a child always loads (even with a save pending) and kicks any waiting save.
+- **H7, week fields:** `WEEK_BUNDLE_KEYS` (week start/day, pending start, `weeklyClaimed`, badge, badge pool, `megaWeeks`, rewards, collected badges, claimed-reward history, pending rewards view) move together. If the two copies are on different weeks, the newer week wins whole (replacing this device's version is reported as `week`). On the same week, the per-key rules apply.
+- **H1, partners:** `partnersData` changed on both devices takes the cloud's entries plus partners that only exist on this device (purchases). A non-XP change to a shared partner is reported. An active partner missing after the merge falls back to the cloud's and is reported.
+- **H2, stars:** on a both-changed merge, `starVault.totalTraded` = cloud + (local − base). `earnedDates` = the cloud's dates plus this device's additions, minus this device's removals.
+- **H4, closing the app:** the debounced save also flushes on `visibilitychange` → hidden and on `pagehide`, while the page can still finish the transaction.
+- **H9, layout:** "All saved!" waits to hide until 1.5 s after the last screen touch, so the page never moves under a finger. The mini-HUD moves below the banner.
+- **Accepted as edge cases (owner 2026-11-28):** a badge lost when the final checks were made on an offline device while the other device started the week; no conflict reporting or undo UI (revisit if seen in prod).

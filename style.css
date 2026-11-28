@@ -6890,6 +6890,15 @@ body.has-banner.has-connection-banner {
   padding-top: calc(var(--connection-banner-h, 44px) + 56px) !important;
 }
 
+/* The scrolled mini-HUD (fixed top, z 995) sits just under the banner, never behind it. */
+body.has-connection-banner .mini-hud.visible {
+  transform: translateY(var(--connection-banner-h, 44px));
+}
+
+body.has-banner.has-connection-banner .mini-hud.visible {
+  transform: translateY(calc(36px + var(--connection-banner-h, 44px)));
+}
+
 /* Phones: headline on its own line, the hint under it. */
 @media (max-width: 520px) {
   .connection-banner {

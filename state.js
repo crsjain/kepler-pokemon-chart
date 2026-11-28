@@ -276,12 +276,63 @@ function mergeEntries(base = {}, local = {}, cloud = {}, reapplied) {
   return out;
 }
 
+// The week's identity: decided together, never key by key (review H7), so a new
+// week can't inherit the old week's claimed badge, Mega count or reward.
+const WEEK_BUNDLE_KEYS = ['weekStartDate', 'weekStartDay', 'pendingWeekStartDate', 'pendingWeekStartDay',
+  'weeklyClaimed', 'activeWeeklyBadgeId', 'badgePool', 'megaWeeks', 'reward', 'megaReward',
+  'collectedBadges', 'claimedRewardsHistory', 'pendingRewardsView'];
+// Partner fields other than XP: a change here (e.g. a branch evolution) can't be
+// re-derived from taps, so losing it is reported.
+const PARTNER_XP_FIELDS = ['xp', 'level'];
+
+function stripXp(entry) {
+  const out = { ...(entry || {}) };
+  PARTNER_XP_FIELDS.forEach(f => delete out[f]);
+  return out;
+}
+
+// partnersData changed on both: cloud's entries (this device's tap XP is re-added
+// by the caller), plus partners that exist only here (a purchase, review H1).
+function mergePartners(b = {}, l = {}, c = {}, dropped) {
+  const out = JSON.parse(JSON.stringify(c || {}));
+  Object.keys(l || {}).forEach(id => {
+    if (!(id in out) && !(b && id in b)) out[id] = JSON.parse(JSON.stringify(l[id]));
+    else if (id in out && b && id in b && !sameJson(stripXp(l[id]), stripXp(b[id])) && !sameJson(stripXp(l[id]), stripXp(out[id]))) {
+      if (!dropped.includes('partnersData')) dropped.push('partnersData');
+    }
+  });
+  return out;
+}
+
+// starVault changed on both (review H2): stars spent add up, and earned dates
+// follow each side's own additions and removals.
+function mergeStarVault(b = {}, l = {}, c = {}) {
+  const out = { ...(c || {}) };
+  const set = new Set((c && c.earnedDates) || []);
+  const bSet = new Set((b && b.earnedDates) || []);
+  const lSet = new Set((l && l.earnedDates) || []);
+  lSet.forEach(d => { if (!bSet.has(d)) set.add(d); });
+  bSet.forEach(d => { if (!lSet.has(d)) set.delete(d); });
+  out.earnedDates = [...set].sort();
+  out.totalTraded = ((c && c.totalTraded) || 0) + (((l && l.totalTraded) || 0) - ((b && b.totalTraded) || 0));
+  return out;
+}
+
 export function mergeConcurrentStates(base, local, cloud) {
   const merged = {};
   const dropped = [];
   const reappliedGridKeys = [];
   let partnersFromCloud = false;
+
+  // Week bundle: if the two copies are on different weeks, the newer week wins
+  // whole. Same week: the keys below fall through to the normal per-key rules.
+  const lWeek = local.weekStartDate || '';
+  const cWeek = cloud.weekStartDate || '';
+  let bundleFrom = null;
+  if (lWeek !== cWeek) bundleFrom = lWeek > cWeek ? 'local' : 'cloud';
+
   const keys = new Set([...Object.keys(local || {}), ...Object.keys(cloud || {})]);
+  if (bundleFrom) WEEK_BUNDLE_KEYS.forEach(k => keys.add(k));
   keys.forEach(key => {
     const b = base ? base[key] : undefined;
     const l = local[key];
@@ -290,9 +341,16 @@ export function mergeConcurrentStates(base, local, cloud) {
     // XP and stars are counters: two devices each adding 5 XP can land on the
     // same number, so "both changed" is checked before "same value".
     const counterKey = key === 'partnersData' || key === 'starVault';
-    if (counterKey && base && !sameJson(l, b) && !sameJson(c, b)) {
-      v = c;
-      if (key === 'partnersData') partnersFromCloud = true;
+    if (bundleFrom && WEEK_BUNDLE_KEYS.includes(key)) {
+      v = bundleFrom === 'local' ? l : c;
+      if (bundleFrom === 'cloud' && base && !sameJson(l, b) && !sameJson(l, c) && !dropped.includes('week')) dropped.push('week');
+    } else if (counterKey && base && !sameJson(l, b) && !sameJson(c, b)) {
+      if (key === 'partnersData') {
+        v = mergePartners(b, l, c, dropped);
+        partnersFromCloud = true;
+      } else {
+        v = mergeStarVault(b, l, c);
+      }
     } else if (sameJson(l, c)) v = c;
     else if (sameJson(l, b)) v = c;
     else if (sameJson(c, b)) {
@@ -312,6 +370,13 @@ export function mergeConcurrentStates(base, local, cloud) {
     }
     if (v !== undefined) merged[key] = JSON.parse(JSON.stringify(v));
   });
+
+  // The active partner must exist (review H1): fall back to the cloud's.
+  if (merged.partnersData && merged.activePartnerInstanceId && !(merged.activePartnerInstanceId in merged.partnersData)) {
+    merged.activePartnerInstanceId = cloud.activePartnerInstanceId;
+    merged.partnerFamily = cloud.partnerFamily;
+    if (!dropped.includes('activePartnerInstanceId')) dropped.push('activePartnerInstanceId');
+  }
   return { merged, dropped, reappliedGridKeys: [...new Set(reappliedGridKeys)], partnersFromCloud };
 }
 

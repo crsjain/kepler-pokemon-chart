@@ -14118,12 +14118,24 @@ async function runSuite() {
           assert(helpers.getConnectionBannerState() === 'saving' && banner.textContent.includes('Saving your taps'), "Reconnected: Saving your taps…");
           assert(textRole() === 'status' && helpers.shouldWarnBeforeLeaving() === false, "Saving: polite, no close warning");
 
-          // Server confirms: All saved!, then hides.
+          // The scrolled mini-HUD sits under the banner, never behind it (review H9).
+          const hud = document.getElementById('mini-hud');
+          hud.classList.add('visible');
+          const hudY = new DOMMatrix(getComputedStyle(hud).transform).m42;
+          assert(Math.abs(hudY - (banner.getBoundingClientRect().bottom)) <= 1 || Math.abs(hudY - banner.getBoundingClientRect().height) <= 1, `Mini-HUD moves below the banner (translateY ${hudY}px)`);
+          hud.classList.remove('visible');
+
+          // Server confirms: All saved!, then hides, but never under a finger (review H9).
+          helpers.setConnectionTimingMock({ stuckMs: 5000, savedMs: 150, touchGraceMs: 300 });
           helpers.setCloudSavePendingMock(false);
           await sleep(20);
           assert(helpers.getConnectionBannerState() === 'saved' && banner.textContent.includes('All saved!'), "All saved! confirmation");
           assert(getComputedStyle(banner).backgroundColor === 'rgb(220, 252, 231)', "Saved is green");
-          await sleep(250, true);
+          await sleep(100, true);
+          helpers.noteScreenTouch();
+          await sleep(120, true);
+          assert(helpers.getConnectionBannerState() === 'saved', "A recent tap keeps All saved! (and the page) in place");
+          await sleep(400, true);
           assert(helpers.getConnectionBannerState() === null && !isShown(banner) && !document.body.classList.contains('has-connection-banner'), "All saved! hides by itself");
 
           // Online but a save is stuck (e.g. Wi-Fi with no internet).
@@ -14180,6 +14192,38 @@ async function runSuite() {
           assert(m.partnersFromCloud === true, "Partner XP comes from the cloud copy (caller re-adds tap XP)");
           const un = StateModule.mergeConcurrentStates({ grid: { a: true } }, { grid: { a: false } }, { grid: { a: true, c: true } });
           assert(un.merged.grid.a === false && un.merged.grid.c === true, "An untick on this device survives too");
+
+          // Review H7: the week's fields move together.
+          const wkBase = { weekStartDate: '2026-11-15', weeklyClaimed: false, megaWeeks: 1, activeWeeklyBadgeId: 'b1', reward: 'Pizza', collectedBadges: ['b0'], grid: {} };
+          const wk1 = StateModule.mergeConcurrentStates(wkBase,
+            { ...wkBase, weeklyClaimed: true, grid: { 'sat-x': true } },
+            { ...wkBase, weekStartDate: '2026-11-22', megaWeeks: 1, activeWeeklyBadgeId: 'b1', reward: 'Pizza', weeklyClaimed: false });
+          assert(wk1.merged.weekStartDate === '2026-11-22' && wk1.merged.weeklyClaimed === false, "Newer week from the other device: its badge-claimed flag comes with it (never claimed on day one)");
+          assert(wk1.merged.grid['sat-x'] === true && wk1.dropped.includes('week'), "This device's tick is kept; its week change is reported");
+          const wk2 = StateModule.mergeConcurrentStates(wkBase,
+            { ...wkBase, weekStartDate: '2026-11-22', weeklyClaimed: false, megaWeeks: 2, activeWeeklyBadgeId: 'b2', collectedBadges: ['b0', 'b1'], reward: '' },
+            { ...wkBase, reward: 'Movie' });
+          assert(wk2.merged.weekStartDate === '2026-11-22' && wk2.merged.megaWeeks === 2 && wk2.merged.activeWeeklyBadgeId === 'b2' && wk2.merged.reward === '' && wk2.merged.collectedBadges.length === 2, "This device started the newer week: its whole week wins");
+
+          // Review H1: a partner bought here survives a merge with the other device's taps.
+          const pBase = { activePartnerInstanceId: 'p1', partnerFamily: '25', partnersData: { p1: { familyId: '25', xp: 10, level: 1, stageId: '25' } }, starVault: { earnedDates: ['d1'], totalTraded: 10 } };
+          const p1 = StateModule.mergeConcurrentStates(pBase,
+            { activePartnerInstanceId: 'n1', partnerFamily: '4', partnersData: { ...pBase.partnersData, n1: { familyId: '4', xp: 0, level: 1, stageId: '4' } }, starVault: { earnedDates: ['d1', 'd2'], totalTraded: 15 } },
+            { activePartnerInstanceId: 'p1', partnerFamily: '25', partnersData: { p1: { familyId: '25', xp: 15, level: 1, stageId: '25' } }, starVault: { earnedDates: ['d1', 'd3'], totalTraded: 10 } });
+          assert(p1.merged.partnersData.n1 && p1.merged.partnersData.p1.xp === 15, "New partner kept; existing partner takes the other device's XP");
+          assert(p1.merged.activePartnerInstanceId === 'n1' && p1.merged.partnerFamily === '4', "The new partner stays active");
+          assert(p1.dropped.length === 0, "Nothing reported as replaced");
+          // Review H2: stars spent here still count, and both sides' stars are kept.
+          assert(p1.merged.starVault.totalTraded === 15, `Stars spent on this device still count (got ${p1.merged.starVault.totalTraded})`);
+          assert(JSON.stringify(p1.merged.starVault.earnedDates) === JSON.stringify(['d1', 'd2', 'd3']), "Stars earned on both devices are kept");
+          const sv = StateModule.mergeConcurrentStates(pBase,
+            { ...pBase, starVault: { earnedDates: [], totalTraded: 13 } },
+            { ...pBase, starVault: { earnedDates: ['d1', 'd3'], totalTraded: 12 } });
+          assert(sv.merged.starVault.totalTraded === 15 && JSON.stringify(sv.merged.starVault.earnedDates) === '["d3"]', "Both devices' spending adds up; a star removed here stays removed");
+          const ghost = StateModule.mergeConcurrentStates(pBase,
+            { ...pBase, activePartnerInstanceId: 'gone', partnersData: { p1: { familyId: '25', xp: 12, level: 1, stageId: '25' } } },
+            { ...pBase, partnersData: { p1: { familyId: '25', xp: 14, level: 1, stageId: '25' } } });
+          assert(ghost.merged.activePartnerInstanceId === 'p1' && ghost.dropped.includes('activePartnerInstanceId'), "An active partner missing after the merge falls back to the other device's, reported");
 
           // B. Conflict on save: merge, add back tap XP, retry against the new copy.
           helpers.setActiveProfileId('kepler_test');
@@ -14257,6 +14301,18 @@ async function runSuite() {
           assert(state.collectedBadges.length === phone.collectedBadges.length && state.megaWeeks === phone.megaWeeks, "No duplicate badge or extra Mega week");
           assert(JSON.stringify(state.weeklyHistory[endedWeek]) === JSON.stringify(phone.weeklyHistory[endedWeek]), "Last week's archive is the phone's (with Saturday's XP)");
           document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+
+          // Review H8: switching child mid-save never sends one child's state as another's.
+          calls.length = 0;
+          helpers.setSaveIfUnchangedMock(async (profileId, sent, expected) => { calls.push({ profileId, sent: copy(sent) }); return { ok: true, updatedAt: 'TX' }; });
+          helpers.setCloudSavePendingMock(true);
+          helpers.selectProfile('lyra_test');
+          assert(helpers.isCloudSavePending() === false && helpers.getCloudBaseState() === null, "Switching child clears the waiting save and the last-seen copy");
+          await helpers.runCloudSave('lyra_test');
+          assert(calls.length === 0, "No save is sent before the new child's first cloud copy arrives");
+          await sleep(40, true);
+          assert(helpers.getCloudBaseState() !== null, "The new child's first copy loads even though nothing is waiting");
+          helpers.setActiveProfileId('kepler_test');
 
           // D. Offline: stays pending, nothing lost; a later attempt saves.
           helpers.setSaveIfUnchangedMock(async () => { const e = new Error('offline'); e.code = 'unavailable'; throw e; });
