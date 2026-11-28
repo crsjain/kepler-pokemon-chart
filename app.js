@@ -458,6 +458,7 @@ function refreshLastWeekDockNote({ notify = false } = {}) {
   const sub = document.getElementById('parent-grace-sub');
   if (!sub || !lastWeekEditStart) return;
   const history = state.weeklyHistory[lastWeekEditStart] || {};
+  if (notify && history.retroAward && !archivedWeekMeetsEveryGoal(lastWeekEditStart)) revokePastWeekBadge(lastWeekEditStart);
   const nowComplete = !history.weeklyClaimed && archivedWeekMeetsEveryGoal(lastWeekEditStart);
   sub.textContent = nowComplete ? LAST_WEEK_SUB_COMPLETE : LAST_WEEK_SUB_DEFAULT;
   sub.classList.toggle('week-complete', nowComplete);
@@ -465,8 +466,107 @@ function refreshLastWeekDockNote({ notify = false } = {}) {
   lastWeekWasComplete = nowComplete;
 }
 
-// Parent-facing: the fixed week now meets every goal, but badges and rewards for
-// past weeks are frozen (PRD §4.3), so the parent hands over the reward.
+/* Retroactive badge for last week (owner 2026-11-28, docs/prd_parent_edit_last_week.md §9).
+   Reverses the Oct rule "past weeks never earn a badge" for the most recent
+   archived week only: once it meets every goal, a parent can give its badge.
+   The week counts toward the Mega Milestone, this week's carried-over badge is
+   swapped for a new Pokémon, this week's reward pick is kept, and unticking it
+   again in Fix last week takes the badge back. TC150. */
+function canAwardPastWeekBadge(weekStart) {
+  const interval = getLastArchivedInterval();
+  const history = state.weeklyHistory[weekStart];
+  return !!(interval && interval.startDate === weekStart && history && !history.weeklyClaimed &&
+    history.badgeId && archivedWeekMeetsEveryGoal(weekStart));
+}
+
+function awardPastWeekBadge(weekStart) {
+  if (!canAwardPastWeekBadge(weekStart)) return false;
+  const history = state.weeklyHistory[weekStart];
+  const badgeId = history.badgeId;
+  const name = getPokemonName(badgeId);
+  const prevActiveBadgeId = state.activeWeeklyBadgeId;
+  if (!state.collectedBadges) state.collectedBadges = [];
+  state.collectedBadges.push({ id: badgeId, name, dateEarned: new Date().toISOString(), weekStart });
+  history.weeklyClaimed = true;
+  // Mega Milestone: the week fills the next slot, exactly as if it had been won.
+  let megaCompleted = false;
+  state.megaWeeks = (state.megaWeeks || 0) + 1;
+  if (state.megaWeeks >= 4) {
+    state.megaWeeks = 0;
+    state.megaReward = '';
+    megaCompleted = true;
+  }
+  // This week was carrying the same badge over: give it a new Pokémon.
+  const rolled = state.activeWeeklyBadgeId === badgeId;
+  if (rolled) rollNewWeeklyBadge();
+  history.retroAward = { prevActiveBadgeId, rolled, megaCompleted };
+  saveState();
+  renderState(true);
+  refreshFixLastWeekButton();
+  refreshLastWeekDockNote();
+  if (window.CelebrationEngine && window.CelebrationEngine.triggerCelebration) window.CelebrationEngine.triggerCelebration(megaCompleted);
+  playSound('badge');
+  const interval = getLastArchivedInterval();
+  const range = interval ? interval.rangeDisplay.split(',')[0] : 'last week';
+  const child = state.childName || 'Trainer';
+  const extra = megaCompleted
+    ? ' That completes the Mega Milestone, so give the Mega reward too!'
+    : (rolled ? ` This week has a new Pokémon to catch: ${getPokemonName(state.activeWeeklyBadgeId)}!` : '');
+  showCustomNotification(
+    `🏅 ${name.toUpperCase()} BADGE EARNED!`,
+    `${child} earned the ${name} Badge for ${range}!${extra}`,
+    getArtworkUrl(badgeId),
+    megaCompleted,
+    null,
+    'evolution-celebration'
+  );
+  return true;
+}
+
+// Fix last week took the week back below its goals: undo the retroactive badge.
+function revokePastWeekBadge(weekStart) {
+  const history = state.weeklyHistory[weekStart];
+  if (!history || !history.retroAward || !history.weeklyClaimed) return false;
+  const { prevActiveBadgeId, rolled, megaCompleted } = history.retroAward;
+  const badgeId = history.badgeId;
+  const idx = (state.collectedBadges || []).findIndex(b => b.id === badgeId && b.weekStart === weekStart);
+  if (idx !== -1) state.collectedBadges.splice(idx, 1);
+  history.weeklyClaimed = false;
+  state.megaWeeks = megaCompleted ? 3 : Math.max(0, (state.megaWeeks || 0) - 1);
+  // Give this week its carried-over badge back, unless it has been won since.
+  if (rolled && !state.weeklyClaimed && prevActiveBadgeId) {
+    if (!state.badgePool) state.badgePool = [];
+    if (state.activeWeeklyBadgeId) state.badgePool.push(state.activeWeeklyBadgeId);
+    state.activeWeeklyBadgeId = prevActiveBadgeId;
+  }
+  delete history.retroAward;
+  saveState();
+  renderState(true);
+  refreshFixLastWeekButton();
+  const name = getPokemonName(badgeId);
+  showCustomNotification(
+    "🔒 BADGE TAKEN BACK",
+    `Last week no longer meets every goal, so the ${name} Badge was taken back. Tick the missing activities to give it again.`,
+    getArtworkUrl(badgeId),
+    false,
+    null,
+    'badge-locked-again',
+    "Got it",
+    'info'
+  );
+  return true;
+}
+
+// Gives the badge after the Parent PIN, unless a parent is already in charge
+// (Fix last week or Admin open).
+function awardPastWeekBadgeWithParent(weekStart) {
+  const adminOpen = adminModal && !adminModal.classList.contains('hidden');
+  if (isLastWeekEditActive() || adminOpen) { awardPastWeekBadge(weekStart); return; }
+  promptParentPassword(() => awardPastWeekBadge(weekStart), 'Enter the Parent PIN to give last week\'s badge.');
+}
+
+// Parent-facing: the fixed week now meets every goal. Offers its badge (owner
+// 2026-11-28); the weekly reward is still handed over in person.
 function showLastWeekCompleteNotice(history) {
   const interval = getLastArchivedInterval();
   const range = interval ? interval.rangeDisplay.split(',')[0] : 'Last week';
@@ -476,9 +576,24 @@ function showLastWeekCompleteNotice(history) {
   let rewards = `<div class="notif-rewards-container">`;
   if (mega) rewards += `<div class="reward-box mega"><div class="reward-box-header">🏆 MEGA REWARD 🏆</div><div class="reward-box-name">${mega}</div></div>`;
   rewards += `<div class="reward-box"><div class="reward-box-header">🎁 WEEKLY REWARD 🎁</div><div class="reward-box-name">${weekly || 'Weekly reward'}</div></div></div>`;
+  const weekStart = interval ? interval.startDate : null;
+  if (weekStart && canAwardPastWeekBadge(weekStart)) {
+    const name = getPokemonName(history.badgeId);
+    showCustomConfirm(
+      "🎉 LAST WEEK NOW MEETS EVERY GOAL",
+      `<p class="notif-desc">Every goal for <strong>${range}</strong> is now met. Give ${child} the <strong>${name} Badge</strong> for it? It counts toward the Mega Milestone. Give the reward in person.</p>${rewards}`,
+      () => awardPastWeekBadgeWithParent(weekStart),
+      null,
+      `🏅 Give ${name} Badge`,
+      "Not now",
+      "pixel-btn info",
+      "pixel-btn"
+    );
+    return;
+  }
   showCustomNotification(
     "🎉 LAST WEEK NOW MEETS EVERY GOAL",
-    `<p class="notif-desc">Every goal for <strong>${range}</strong> is now met. Past weeks don't earn a badge or count toward the Mega Milestone, so give ${child} the reward in person.</p>${rewards}`,
+    `<p class="notif-desc">Every goal for <strong>${range}</strong> is now met. Give ${child} the reward in person.</p>${rewards}`,
     null,
     false,
     null,
@@ -492,6 +607,7 @@ function showLastWeekCompleteNotice(history) {
 function refreshFixLastWeekButton() {
   const btn = document.getElementById('admin-fix-last-week-btn');
   const help = document.getElementById('admin-fix-last-week-help');
+  refreshAwardLastWeekButton();
   if (!btn) return;
   const interval = getLastArchivedInterval();
   if (interval) {
@@ -503,6 +619,22 @@ function refreshFixLastWeekButton() {
     btn.textContent = '✏️ Fix last week';
     if (help) help.textContent = 'Available after your first week is reset.';
   }
+}
+
+// Admin › Tonight's Check-in: "Give <badge>" shows only while last week meets
+// every goal without its badge (owner 2026-11-28).
+function refreshAwardLastWeekButton() {
+  const row = document.getElementById('admin-award-last-week-row');
+  const btn = document.getElementById('admin-award-last-week-btn');
+  const help = document.getElementById('admin-award-last-week-help');
+  if (!row || !btn) return;
+  const interval = getLastArchivedInterval();
+  const eligible = !!(interval && canAwardPastWeekBadge(interval.startDate));
+  row.classList.toggle('hidden', !eligible);
+  if (!eligible) return;
+  const name = getPokemonName(state.weeklyHistory[interval.startDate].badgeId);
+  btn.textContent = `🏅 Give ${name}`;
+  if (help) help.textContent = `${interval.rangeDisplay.split(',')[0]} now meets every goal. Give its badge; it counts toward the Mega Milestone.`;
 }
 
 function startLastWeekEdit() {
@@ -4077,6 +4209,13 @@ function bindExceptionModeEvents() {
       requestCloseAdmin(startExceptionMode);
     });
   }
+  const awardLastWeekBtn = document.getElementById('admin-award-last-week-btn');
+  if (awardLastWeekBtn) {
+    awardLastWeekBtn.addEventListener('click', () => {
+      const interval = getLastArchivedInterval();
+      if (interval) awardPastWeekBadge(interval.startDate);
+    });
+  }
   const fixLastWeekBtn = document.getElementById('admin-fix-last-week-btn');
   if (fixLastWeekBtn) {
     fixLastWeekBtn.addEventListener('click', () => {
@@ -5771,7 +5910,9 @@ function renderProgress() {
       weeklyBadgeSlot.innerHTML = `<div class="goal-completed-star" role="img" aria-label="Goal completed">${EARNED_STAR_HTML}</div>`;
       badgeStatusEl.textContent = '✅ Goal completed retroactively!';
       // Parents: say up front that it doesn't fill a Mega Milestone slot (owner 2026-10-22).
-      badgeStatusEl.title = "Every goal was met after the week ended. No badge was awarded, and it doesn't count toward the Mega Milestone.";
+      badgeStatusEl.title = canAwardPastWeekBadge(currentViewingWeekStartDate)
+        ? "Every goal was met after the week ended. It doesn't count toward the Mega Milestone until a parent gives its badge (Admin › Tonight's Check-in)."
+        : "Every goal was met after the week ended. No badge was awarded, and it doesn't count toward the Mega Milestone.";
       weeklyBadgeSlot.title = badgeStatusEl.title;
       weeklyBadgeSlot.classList.remove('locked');
       weeklyBadgeSlot.classList.add('unlocked');
@@ -6019,6 +6160,13 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
     isLocalTestSite: () => !!useEmulator,
     archivedWeekMeetsEveryGoal: (weekStart) => archivedWeekMeetsEveryGoal(weekStart),
     resetNewWeekPrompt: () => { newWeekPromptedFor = null; },
+    // Retroactive last-week badge (TC150).
+    canAwardPastWeekBadge: (w) => canAwardPastWeekBadge(w),
+    awardPastWeekBadge: (w) => awardPastWeekBadge(w),
+    revokePastWeekBadge: (w) => revokePastWeekBadge(w),
+    refreshFixLastWeekButton: () => refreshFixLastWeekButton(),
+    getLastArchivedInterval: () => getLastArchivedInterval(),
+    showLastWeekCompleteNotice: (history) => showLastWeekCompleteNotice(history),
     // Revision-checked saves (TC149).
     setSaveIfUnchangedMock: (fn) => {
       saveProfileStateIfUnchangedFn = fn || ((profileId, localState, expectedUpdatedAt) => saveProfileStateIfUnchanged(profileId, localState, expectedUpdatedAt));

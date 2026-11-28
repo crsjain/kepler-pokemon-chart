@@ -11205,19 +11205,24 @@ async function runSuite() {
           mathInput.click();
           await sleep(30);
           assert(sub.textContent.includes('meets every goal') && sub.textContent.includes('give the reward in person'), "The dock tells the parent the week now meets every goal");
-          const completeNotices = document.querySelectorAll('.notif-modal.last-week-complete');
-          assert(completeNotices.length === 1, "Completing an unwon week opens one parent dialog (not just the dock note)");
-          const cn = completeNotices[0].textContent;
-          assert(cn.includes('LAST WEEK NOW MEETS EVERY GOAL') && cn.includes('give') && cn.includes('in person') && cn.includes('WEEKLY REWARD') && cn.includes('Mega Milestone'),
-            "The dialog says the week is complete, badges don't update, and names the reward to give in person");
+          // Since 2026-11-28 the dialog offers the week's badge (TC150): a confirm with
+          // "Give <badge>" / "Not now". "Not now" keeps badges as they were.
+          const completeDialog = document.getElementById('confirm-modal');
+          assert(!completeDialog.classList.contains('hidden'), "Completing an unwon week opens one parent dialog (not just the dock note)");
+          const cn = completeDialog.textContent;
+          assert(cn.includes('LAST WEEK NOW MEETS EVERY GOAL') && cn.includes('in person') && cn.includes('WEEKLY REWARD') && cn.includes('Mega Milestone') && cn.includes('Give'),
+            "The dialog says the week is complete, offers its badge, and names the reward to give in person");
           assert(sub.classList.contains('week-complete'), "The dock note switches to its highlighted style");
-          completeNotices[0].remove();
+          document.getElementById('confirm-no-btn').click();
+          await sleep(30);
           // Another tick on an already-complete week does not repeat the dialog.
           const extra = document.querySelector('input[data-day="0"][data-task="math"]');
           extra.click(); await sleep(30); extra.click(); await sleep(30);
-          assert(document.querySelectorAll('.notif-modal.last-week-complete').length === 1, "Un-completing then re-completing shows the dialog again (once)");
+          assert(!completeDialog.classList.contains('hidden'), "Un-completing then re-completing shows the dialog again (once)");
+          document.getElementById('confirm-no-btn').click();
+          await sleep(30);
           document.querySelectorAll('.notif-modal').forEach(el => el.remove());
-          assert(frozen() === frozenBefore, "Completing the week still awards no badge");
+          assert(frozen() === frozenBefore, "Not now: completing the week awards no badge");
 
           // 6. Rest cells stay inert.
           state.excused[`${addDays(lastStart, 1)}-piano`] = 'rest';
@@ -14353,7 +14358,10 @@ async function runSuite() {
           assert(state.weekStartDate === phone3.weekStartDate && state.grid[sat3] === true, "New week kept; Saturday's tick kept");
           assert(state.weeklyHistory[ended3].xpEarned > phone3.weeklyHistory[ended3].xpEarned, `Last week's XP refreshed (${phone3.weeklyHistory[ended3].xpEarned} -> ${state.weeklyHistory[ended3].xpEarned})`);
           assert(state.weeklyHistory[ended3].weeklyClaimed === false, "Past weeks never gain a badge afterwards (owner rule)");
-          assert([...document.querySelectorAll('.notif-modal')].some(n => n.textContent.includes('LAST WEEK NOW MEETS EVERY GOAL')), "Parent is told last week now meets every goal");
+          const cm3 = document.getElementById('confirm-modal');
+          assert(!cm3.classList.contains('hidden') && cm3.textContent.includes('LAST WEEK NOW MEETS EVERY GOAL') && cm3.textContent.includes('Give'), "Parent is told last week now meets every goal, and offered its badge (TC150)");
+          document.getElementById('confirm-no-btn').click();
+          await sleep(20);
           document.querySelectorAll('.notif-modal').forEach(el => el.remove());
 
           // Review N1: the wake-up check finds a newer copy while a save is waiting;
@@ -14403,6 +14411,108 @@ async function runSuite() {
           helpers.resetConnectionBanner();
           helpers.setActiveProfileId(null);
           document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+          helpers.resetState();
+          await sleep(30);
+        }
+      }
+
+      // 150. Retroactive badge for last week (owner 2026-11-28): once the most recent
+      //      past week meets every goal, a parent can give its badge. It counts toward
+      //      Mega, this week's carried-over badge becomes a new Pokémon, the reward pick
+      //      stays, and unticking it again in Fix last week takes the badge back.
+      if (__shouldRun('150')) {
+        console.log("Running Test Case 150: Give last week's badge retroactively...");
+        const helpers = window.__test_helpers__;
+        helpers.resetState();
+        await sleep(30);
+        const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const shift = (base, days) => { const dt = new Date(base + 'T00:00:00'); dt.setDate(dt.getDate() + days); return ymd(dt); };
+        const clear = () => {
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+          document.querySelectorAll('.modal:not(.hidden)').forEach(m => m.classList.add('hidden'));
+        };
+        try {
+          let state = window.__app_state__;
+          const live = state.weekStartDate;
+          const ended = shift(live, -7);
+          const caterpie = 10;
+          // Last week: archived unwon with Caterpie; every goal is met now.
+          state.excused = {};
+          for (let d = 0; d < 7; d++) state.tasks.forEach(t => { state.grid[`${shift(ended, d)}-${t.id}`] = true; });
+          state.weeklyHistory[ended] = { weekStartDay: state.weekStartDay || 0, reward: 'Pizza', megaReward: 'Zoo', weeklyClaimed: false, badgeId: caterpie, xpEarned: 0, megaWeeks: 2 };
+          state.collectedBadges = [{ id: 59, name: 'Arcanine', dateEarned: '2026-11-01T00:00:00Z' }, { id: 448, name: 'Lucario', dateEarned: '2026-11-08T00:00:00Z' }];
+          state.megaWeeks = 2;
+          state.weeklyClaimed = false;
+          state.activeWeeklyBadgeId = caterpie; // carried over
+          state.reward = 'Tablet';
+          state.badgePool = [1, 4, 7, 152, 155, 158];
+          helpers.saveState();
+          clear();
+          helpers.renderState(true);
+          await sleep(30);
+          const interval = helpers.getLastArchivedInterval();
+          assert(interval && interval.startDate === ended, `Last archived week is ${ended} (got ${interval && interval.startDate})`);
+          assert(helpers.canAwardPastWeekBadge(ended) === true, "Last week meets every goal without its badge: can give it");
+
+          // Admin › Tonight's Check-in shows the button, naming the badge.
+          helpers.refreshFixLastWeekButton();
+          const row = document.getElementById('admin-award-last-week-row');
+          const btn = document.getElementById('admin-award-last-week-btn');
+          assert(!row.classList.contains('hidden') && btn.textContent.includes('Caterpie'), `Admin offers "Give Caterpie" (got "${btn.textContent}")`);
+
+          // The "now meets every goal" notice offers the badge; outside Admin it asks for the PIN.
+          helpers.showLastWeekCompleteNotice(state.weeklyHistory[ended]);
+          await sleep(20);
+          const yes = document.getElementById('confirm-yes-btn');
+          assert(!document.getElementById('confirm-modal').classList.contains('hidden') && yes.textContent.includes('Give Caterpie Badge'), "Notice offers Give Caterpie Badge");
+          yes.click();
+          await sleep(30);
+          assert(!document.getElementById('password-modal').classList.contains('hidden'), "Outside Admin, giving the badge asks for the Parent PIN");
+          assert(state.weeklyHistory[ended].weeklyClaimed === false, "Nothing given before the PIN");
+          clear();
+
+          // Give it (as Admin's button does).
+          btn.click();
+          await sleep(30);
+          state = window.__app_state__;
+          const h = state.weeklyHistory[ended];
+          assert(h.weeklyClaimed === true && state.collectedBadges.some(b => b.id === caterpie && b.weekStart === ended), "Caterpie is in the Badge Case and last week counts as won");
+          assert(state.megaWeeks === 3, `Counts toward the Mega Milestone (megaWeeks ${state.megaWeeks})`);
+          assert(state.activeWeeklyBadgeId !== caterpie && state.activeWeeklyBadgeId, `This week gets a new Pokémon (now #${state.activeWeeklyBadgeId})`);
+          assert(state.reward === 'Tablet', "This week's reward pick is kept");
+          assert([...document.querySelectorAll('.notif-modal')].some(n => n.textContent.includes('CATERPIE BADGE EARNED')), "Celebration names the badge");
+          assert(helpers.canAwardPastWeekBadge(ended) === false && row.classList.contains('hidden'), "Can't give it twice; the Admin row hides");
+          clear();
+          helpers.setViewingWeekStartDate(ended);
+          helpers.renderState(true);
+          await sleep(30);
+          assert(document.getElementById('badge-status').textContent.includes('Caterpie Badge Earned'), "Last week now shows the badge as earned");
+          helpers.setViewingWeekStartDate(live);
+          helpers.renderState(true);
+          await sleep(20);
+
+          // Unticking it again in Fix last week takes it back and restores this week's badge.
+          const rolledId = state.activeWeeklyBadgeId;
+          delete state.grid[`${shift(ended, 6)}-${state.tasks[0].id}`];
+          assert(helpers.revokePastWeekBadge(ended) === true, "Badge taken back");
+          state = window.__app_state__;
+          assert(state.weeklyHistory[ended].weeklyClaimed === false && !state.collectedBadges.some(b => b.id === caterpie), "Caterpie removed; week unwon again");
+          assert(state.megaWeeks === 2 && state.activeWeeklyBadgeId === caterpie && state.badgePool.includes(rolledId), "Mega count and this week's Caterpie come back; the new Pokémon returns to the pool");
+          clear();
+
+          // Not offered when the week isn't complete.
+          assert(helpers.canAwardPastWeekBadge(ended) === false, "Incomplete week: not offered");
+
+          // A 4th week completes the Mega Milestone.
+          state.grid[`${shift(ended, 6)}-${state.tasks[0].id}`] = true;
+          state.megaWeeks = 3;
+          state.collectedBadges.push({ id: 25, name: 'Pikachu', dateEarned: '2026-11-10T00:00:00Z' });
+          helpers.awardPastWeekBadge(ended);
+          state = window.__app_state__;
+          assert(state.megaWeeks === 0 && state.megaReward === '', "Fourth week: Mega Milestone completes and resets");
+          clear();
+        } finally {
+          clear();
           helpers.resetState();
           await sleep(30);
         }

@@ -185,7 +185,7 @@ Rough budget: ~2 s.
 
 ## 9. Wake-up freshness check (owner 2026-11-25) — TC147
 
-**Why:** each cloud save replaces the child's whole state. On 2026-11-23 a tablet that had slept since before Saturday's check-offs woke on its old copy, offered 🚀 Start New Week for a week the phone had already started, and saved that copy over the cloud. Kepler's Sat Nov 21 checks were lost (badge kept).
+**Why:** each cloud save replaces the child's whole state. On 2026-11-23 a tablet that had slept since before Saturday's check-offs woke on its old copy, offered 🚀 Start New Week for a week the phone had already started, and saved that copy over the cloud. Kepler's Sat Nov 21 checks were lost, and the week was archived unwon, so Caterpie was never given (corrected 2026-11-28).
 
 **Rule (owner: only when the device may be behind):** the check runs only after the screen was hidden for **more than 30 s**, or when the `online` event fires. It reads `profiles.<id>.updatedAt` from the server (`fetchProfileFromServer`, `getDocFromServer`, 8 s timeout) and compares it with the last cloud save this device saw (set from every snapshot and every own save).
 

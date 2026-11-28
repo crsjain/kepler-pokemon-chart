@@ -141,3 +141,28 @@ If the child switched partners since that week, the XP goes to the partner activ
 - [x] Implement + TC118, suite green, cache bump (v217, modules 10.89, style 11.00)
 - [x] Deploy via `pokemon-session-wrapup` (2026-10-20, Checkpoint 78, cache v226)
 - [ ] **Acceptance on prod:** use Fix last week to tick Kepler's Thu 2026-10-15 Math Practice and confirm the Star Vault streak rejoins Wed 10/14 → Fri 10/16 (Sat 10/17 is a 💤 bridge day).
+
+## 9. Retroactive badge for last week (owner 2026-11-28) — TC150
+
+**Why:** on 2026-11-23 an out-of-date tablet saved Kepler's Nov 15–21 week without Saturday's checks, so the week was archived unwon and Caterpie was never given. Fix last week put Saturday back, but under §4.3 it only gives the retroactive star. Kepler was upset when his badge was missing. This **reverses the "past weeks never earn a badge" rule for the most recent archived week only.**
+
+**Owner decisions (2026-11-28):**
+1. It's a **parent button**, never automatic.
+2. The week **counts toward the Mega Milestone**.
+3. **This week's reward pick is kept.**
+4. Ship it the same day, before the next week starts.
+
+**Behaviour:**
+- **Offered** (`canAwardPastWeekBadge`) only for the most recent archived week, when it's unwon, has a `badgeId`, and `archivedWeekMeetsEveryGoal`.
+- **Where:**
+  - Admin › Tonight's Check-in: a "Give last week's badge" row with `🏅 Give <Name>`, shown only while eligible. It sits there rather than on the badge card because Rule 18 locks the card's status height.
+  - The "🎉 LAST WEEK NOW MEETS EVERY GOAL" dialog becomes a confirm with `🏅 Give <Name> Badge` / `Not now`. Outside Fix last week and Admin, it asks for the Parent PIN.
+  - The past-week badge card tooltip points parents to Admin.
+- **What it does** (`awardPastWeekBadge`):
+  - pushes `{ id, name, dateEarned, weekStart }` to `collectedBadges`, and sets `weeklyHistory[w].weeklyClaimed = true`;
+  - adds 1 to `megaWeeks`; reaching 4 completes the Mega Milestone (resets it and clears `megaReward`);
+  - if this week was carrying the same badge over, `rollNewWeeklyBadge()`;
+  - records `weeklyHistory[w].retroAward = { prevActiveBadgeId, rolled, megaCompleted }`;
+  - celebrates with "🏅 <NAME> BADGE EARNED!" and names the new Pokémon to catch.
+- **Taking it back** (`revokePastWeekBadge`): if Fix last week drops the week below its goals again, it removes that badge copy, makes the week unwon again, undoes the Mega step, and gives this week its carried-over badge back (the new Pokémon returns to the pool) unless this week has already been won. The notice reads "🔒 BADGE TAKEN BACK".
+- **No schema change.** `retroAward` and the badge's `weekStart` are optional fields.
