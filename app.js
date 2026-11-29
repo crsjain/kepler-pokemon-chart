@@ -2309,6 +2309,8 @@ export function showCustomConfirm(title, message, onYesCallback, onNoCallback, y
       confirmThirdBtn.textContent = '';
       confirmThirdBtn.className = 'pixel-btn hidden';
     }
+    // Three buttons don't fit side by side on phones: CSS stacks them (owner 2026-11-29).
+    if (confirmThirdBtn.parentElement) confirmThirdBtn.parentElement.classList.toggle('has-third', !!third);
   }
 
   // Admin confirms: focus the least destructive button on open and hand focus

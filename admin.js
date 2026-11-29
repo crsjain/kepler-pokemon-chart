@@ -972,7 +972,8 @@ export function initAdmin(callbacks) {
         if (state.megaReward) names.push(labelOf(state.megaReward, state.megaRewardOptions));
         const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
         const child = esc(state.childName || 'Your child');
-        const list = names.map(n => `<strong>${esc(n)}</strong>`).join(' and ');
+        // A leading emoji stays on the line of the word after it (UX Rule 10, owner 2026-11-29).
+        const list = names.map(n => `<strong>${esc(n).replace(/^(\S+) /, '$1\u00a0')}</strong>`).join(' and ');
         showCustomConfirm(
           'Change the rewards view? 🎁',
           `<div class="confirm-detail"><div class="schedule-hero-card"><div class="schedule-hero-label">🎁 REWARD ALREADY PICKED</div><div class="schedule-hero-main">${child} picked ${list} this week.</div><div class="schedule-hero-sub">If you switch now, ${child} won't see ${names.length > 1 ? 'these rewards' : 'this reward'} anymore, and ${names.length > 1 ? 'they' : 'it'} won't be recorded when the week is won. Or keep ${names.length > 1 ? 'them' : 'it'} and start the new view next week.</div></div></div>`,
