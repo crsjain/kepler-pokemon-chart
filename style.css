@@ -3840,14 +3840,19 @@ input:checked + .slider:before {
 }
 .notif-rewards-container {
   display: flex;
-  gap: 12px;
+  /* Mega + weekly boxes stack at every width (owner 2026-11-29): side by side,
+     long reward names broke into orphans like "Laces!" on tablets. */
+  flex-direction: column;
+  gap: 10px;
   justify-content: center;
   margin: 10px 0;
   width: 100%;
 }
 .notif-rewards-container .reward-box {
   margin: 0;
-  flex: 1;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   padding: 8px 10px;
   box-sizing: border-box;
@@ -3858,6 +3863,21 @@ input:checked + .slider:before {
 }
 .notif-rewards-container .reward-box-name {
   font-size: clamp(0.9rem, 2.5vw, 1.1rem);
+  /* Even line lengths, no one-word last lines (owner 2026-11-29). */
+  text-wrap: balance;
+}
+/* rewardBoxLabel(): hyphenated words and dates never split ("Glow-in-the-Dark", "Nov 22 - 28"),
+   and "Name: description" rewards put the description on its own line. */
+.notif-modal .no-break {
+  white-space: nowrap;
+}
+.reward-box-title,
+.reward-box-detail {
+  display: block;
+}
+.reward-box-detail {
+  font-size: 0.8em;
+  margin-top: 2px;
 }
 .notif-close-btn {
   align-self: center;

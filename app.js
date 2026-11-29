@@ -544,15 +544,15 @@ function awardPastWeekBadge(weekStart) {
   const child = state.childName || 'Trainer';
   // Same layout as WEEKLY SUCCESS: one short line, then reward boxes, then one
   // follow-up line (owner 2026-11-29: a single paragraph ran on and was hard to read).
-  let message = `<p class="notif-desc">${child} earned the <strong>${name} Badge</strong> for <strong>${range}</strong>!</p>`;
+  let message = `<p class="notif-desc">${child} earned the <strong>${name} Badge</strong> for <strong class="no-break">${range}</strong>!</p>`;
   if (!rewardsHidden()) {
     const weekly = getRewardLabel(history.reward, state.weeklyRewardOptions) || 'Weekly Reward';
     message += `<div class="notif-rewards-container">`;
     if (megaCompleted) {
       const mega = getRewardLabel(history.megaReward, state.megaRewardOptions) || 'Mega Reward';
-      message += `<div class="reward-box mega"><div class="reward-box-header">🏆 MEGA REWARD 🏆</div><div class="reward-box-name">${mega}</div></div>`;
+      message += `<div class="reward-box mega"><div class="reward-box-header">🏆 MEGA REWARD 🏆</div><div class="reward-box-name">${rewardBoxLabel(mega)}</div></div>`;
     }
-    message += `<div class="reward-box"><div class="reward-box-header">🎁 WEEKLY REWARD 🎁</div><div class="reward-box-name">${weekly}</div></div></div>`;
+    message += `<div class="reward-box"><div class="reward-box-header">🎁 WEEKLY REWARD 🎁</div><div class="reward-box-name">${rewardBoxLabel(weekly)}</div></div></div>`;
   }
   if (megaCompleted) {
     message += `<p class="notif-desc">👑 Mega Milestone complete! Pick the next Mega reward together.</p>`;
@@ -624,8 +624,8 @@ function showLastWeekCompleteNotice(history) {
   const weekly = getRewardLabel(history.reward, state.weeklyRewardOptions);
   const mega = history.megaWeeks === 3 ? getRewardLabel(history.megaReward, state.megaRewardOptions) : '';
   let rewards = `<div class="notif-rewards-container">`;
-  if (mega) rewards += `<div class="reward-box mega"><div class="reward-box-header">🏆 MEGA REWARD 🏆</div><div class="reward-box-name">${mega}</div></div>`;
-  rewards += `<div class="reward-box"><div class="reward-box-header">🎁 WEEKLY REWARD 🎁</div><div class="reward-box-name">${weekly || 'Weekly reward'}</div></div></div>`;
+  if (mega) rewards += `<div class="reward-box mega"><div class="reward-box-header">🏆 MEGA REWARD 🏆</div><div class="reward-box-name">${rewardBoxLabel(mega)}</div></div>`;
+  rewards += `<div class="reward-box"><div class="reward-box-header">🎁 WEEKLY REWARD 🎁</div><div class="reward-box-name">${rewardBoxLabel(weekly || 'Weekly reward')}</div></div></div>`;
   const weekStart = interval ? interval.startDate : null;
   if (weekStart && canAwardPastWeekBadge(weekStart)) {
     const name = getPokemonName(history.badgeId);
@@ -5714,6 +5714,23 @@ document.addEventListener('visibilitychange', () => {
 
 // A reward is stored by its option value (built-in options use a short key such
 // as "Dessert Outing"); show parents and kids the label they picked from the list.
+// Reward names in the pop-up boxes (owner 2026-11-29: copy broke badly, e.g.
+// "Neon/Glow-in-the-" / "Dark Laces!"). Hyphenated words never split, and a
+// slash is a clean place to wrap. Applied only to display, never to saved values.
+// "🎨 Craft Master: Get a Special Art/Drawing Project!" shows the name on one line
+// and the description below it (UX Rule 10), instead of breaking mid-name.
+function rewardBoxLabel(label) {
+  const soften = t => t
+    .replace(/[^\s/<>]+-[^\s/<>]+/g, w => `<span class="no-break">${w}</span>`)
+    .replace(/\/(?![^<]*>)/g, '/<wbr>');
+  const text = String(label || '');
+  const cut = text.indexOf(': ');
+  if (cut === -1) return soften(text);
+  // The space keeps textContent (copy, screen readers, tests) reading as one phrase.
+  return `<span class="reward-box-title">${soften(text.slice(0, cut + 1))}</span> ` +
+    `<span class="reward-box-detail">${soften(text.slice(cut + 2))}</span>`;
+}
+
 function getRewardLabel(value, options) {
   if (!value) return '';
   const match = (options || []).find(opt => opt && opt.value === value);
@@ -5801,9 +5818,9 @@ function checkAndTriggerWeeklySuccess(changedTaskId = null) {
     if (!hideRewards) {
     successMessage += `<div class="notif-rewards-container">`;
     if (isMegaWeek) {
-      successMessage += `<div class="reward-box mega"><div class="reward-box-header">🏆 MEGA REWARD 🏆</div><div class="reward-box-name">${getRewardLabel(state.megaReward, state.megaRewardOptions) || 'Mega Reward'}</div></div>`;
+      successMessage += `<div class="reward-box mega"><div class="reward-box-header">🏆 MEGA REWARD 🏆</div><div class="reward-box-name">${rewardBoxLabel(getRewardLabel(state.megaReward, state.megaRewardOptions) || 'Mega Reward')}</div></div>`;
     }
-    successMessage += `<div class="reward-box"><div class="reward-box-header">🎁 WEEKLY REWARD 🎁</div><div class="reward-box-name">${getRewardLabel(state.reward, state.weeklyRewardOptions) || 'Weekly Reward'}</div></div>`;
+    successMessage += `<div class="reward-box"><div class="reward-box-header">🎁 WEEKLY REWARD 🎁</div><div class="reward-box-name">${rewardBoxLabel(getRewardLabel(state.reward, state.weeklyRewardOptions) || 'Weekly Reward')}</div></div>`;
     successMessage += `</div>`;
     }
     
