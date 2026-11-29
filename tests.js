@@ -14042,9 +14042,38 @@ async function runSuite() {
           helpers.handleVisibleAfterHidden(60 * 1000);
           await sleep(40);
           assert(helpers.isCloudFreshnessCheckPending() === true && confirmModalEl.classList.contains('hidden'), "Offline: still held, no prompt");
+          // One failed check: a tap just says it can't sync yet.
+          helpers.setFetchProfileFromServerMock(() => new Promise(() => {})); // stays in flight
           pill.click();
+          await sleep(20);
+          assert(confirmModalEl.classList.contains('hidden') && indicator.textContent.includes('Syncing'), "Offline tap while checking: Syncing…");
+          helpers.resetCloudFreshness();
+          // Back to failing: two failed checks in a row offer a parent "Start anyway" (review H6).
+          helpers.setFetchProfileFromServerMock(() => Promise.reject(new Error('offline')));
+          helpers.handleVisibleAfterHidden(60 * 1000);
           await sleep(40);
-          assert(confirmModalEl.classList.contains('hidden') && indicator.textContent.includes('No connection'), "Offline tap: explains it can't sync yet");
+          pill.click();
+          await sleep(60);
+          assert(!confirmModalEl.classList.contains('hidden') && confirmModalEl.textContent.includes("Can't check your other device") && document.getElementById('confirm-yes-btn').textContent.includes('Start anyway'),
+            "After two failed checks: a 'Start anyway' choice explains the risk");
+          document.getElementById('confirm-no-btn').click();
+          await sleep(20);
+          assert(helpers.isCloudFreshnessCheckPending() === true && state.weekStartDate === endedWeek, "Wait: nothing started, still held");
+          pill.click();
+          await sleep(30);
+          document.getElementById('confirm-yes-btn').click();
+          await sleep(30);
+          const pwModal = document.getElementById('password-modal');
+          assert(!pwModal.classList.contains('hidden'), "Start anyway asks for the Parent PIN");
+          document.getElementById('password-input').value = helpers.getParentPasscode() || helpers.ADMIN_PASSWORD;
+          document.getElementById('password-input').dispatchEvent(new Event('input', { bubbles: true }));
+          await sleep(30);
+          if (!pwModal.classList.contains('hidden')) { document.getElementById('password-submit-btn').click(); await sleep(30); }
+          assert(helpers.isCloudFreshnessCheckPending() === false, "PIN accepted: the hold lifts for this start");
+          assert(!confirmModalEl.classList.contains('hidden') && confirmModalEl.textContent.includes('Start New Training Week'), "The normal Start New Week dialog opens");
+          clearScreen();
+          // Back online later: a fresh check runs as usual.
+          makeStaleTablet('T5');
           const sameCopy5 = JSON.parse(JSON.stringify(state));
           helpers.setFetchProfileFromServerMock(() => Promise.resolve({ state: sameCopy5, updatedAt: 'T5' }));
           await helpers.runCloudFreshnessCheck('online');
@@ -14399,6 +14428,13 @@ async function runSuite() {
           helpers.setSaveIfUnchangedMock(async () => ({ ok: true, updatedAt: 'T4' }));
           await helpers.runCloudSave('kepler_test');
           assert(helpers.isCloudSavePending() === false && helpers.getLastKnownCloudUpdatedAt() === 'T4', "Back online: saved");
+
+          // Review N2: the child was deleted on another device; never write it back.
+          calls.length = 0;
+          helpers.setSaveIfUnchangedMock(async (profileId, sent, expected) => { calls.push(expected); return calls.length === 1 ? { ok: false, deleted: true } : { ok: true, updatedAt: 'TZ' }; });
+          helpers.setCloudSavePendingMock(true);
+          await helpers.runCloudSave('kepler_test');
+          assert(calls.length === 1 && helpers.isCloudSavePending() === false, "Deleted elsewhere: one attempt, nothing written back, nothing left pending");
 
           // E. A permanent error (e.g. signed out) stops retrying.
           helpers.setSaveIfUnchangedMock(async () => { const e = new Error('nope'); e.code = 'permission-denied'; throw e; });

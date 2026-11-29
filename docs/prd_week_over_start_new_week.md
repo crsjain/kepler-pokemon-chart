@@ -251,3 +251,11 @@ Then the save retries against the new copy (up to 4 attempts, then a timed retry
 - **N1:** when the wake-up check finds a newer cloud copy while a save is waiting, it keeps the Start New Week hold until that save lands and merges (`freshnessWaitingForSave`, released from `setCloudSavePending(false)`).
 - **Parent note:** the "Chart Updated on Another Device" modal is replaced by `#sync-note`, a quiet slate strip at the bottom (parent domain, UX Rule 17; it moves above the grace dock when that is showing): "🔄 **Updated from your other device** Every Pokéball tap was kept. The other device's <what> replaced this one's." with a **Got it** button. There is no history or undo (owner).
 - **Celebrations:** no change was needed. `addXp(..., { quiet: true })` only silences the devolve notice; a level-up or evolution reached through a merge still plays its celebration.
+
+### 11.3 Nice-to-haves (2026-11-29)
+
+- **H6, "Start anyway" during an outage:** after 2 failed wake-up checks in a row (`freshnessFailCount`), tapping 🚀 Start New Week opens "No Internet 📡 · Can't check your other device · The new week may already have started there. Start it on this device anyway? Both will be combined when the internet is back." with **Start anyway 🔒** / **Wait**.
+  - Start anyway asks for the Parent PIN, then lifts the hold for this start only and opens the normal Start New Week dialog.
+  - In Admin › Reset Week (already behind the PIN), the same choice shows without a second PIN.
+  - The next wake-up or reconnect checks again. If the other device had also started the week, the checked save merges both (§11, §11.1 week bundle).
+- **N2, deleted child:** `saveProfileStateIfUnchanged` returns `{ ok: false, deleted: true }` when the child no longer exists, so it never writes it back. `runCloudSave` stops (nothing left pending), and the profiles listener moves the screen to another child.

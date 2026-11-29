@@ -316,15 +316,18 @@ export async function saveProfileStateToCloud(profileId, localState) {
 // expectedUpdatedAt). Otherwise nothing is written and the newer cloud copy comes
 // back for the caller to merge. Transactions need the server, so this rejects
 // while offline; the caller keeps the save pending and retries.
-// Returns { ok: true, updatedAt } or { ok: false, state, updatedAt }.
+// Returns { ok: true, updatedAt }, { ok: false, state, updatedAt }, or
+// { ok: false, deleted: true } when the child no longer exists.
 export async function saveProfileStateIfUnchanged(profileId, localState, expectedUpdatedAt) {
   if (!currentFamilyUid) return { ok: true, updatedAt: null };
   const userDocRef = doc(db, 'users', currentFamilyUid);
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(userDocRef);
     const profile = snap.exists() ? ((snap.data().profiles || {})[profileId] || null) : null;
-    const cloudUpdatedAt = profile ? (profile.updatedAt || null) : null;
-    if (profile && profile.state && cloudUpdatedAt !== (expectedUpdatedAt || null)) {
+    // Deleted on another device: never write it back (review N2).
+    if (!profile) return { ok: false, deleted: true };
+    const cloudUpdatedAt = profile.updatedAt || null;
+    if (profile.state && cloudUpdatedAt !== (expectedUpdatedAt || null)) {
       return { ok: false, state: profile.state, updatedAt: cloudUpdatedAt };
     }
     const updatedAt = new Date().toISOString();

@@ -200,6 +200,10 @@ let freshnessCheckInFlight = false;
 // The wake-up check found a newer cloud copy while a save was waiting: the hold
 // stays until that save has merged with it (review N1).
 let freshnessWaitingForSave = false;
+// Failed wake-up checks in a row. After START_ANYWAY_AFTER_FAILS a parent can
+// start the week anyway (PIN) during an internet outage (review H6).
+let freshnessFailCount = 0;
+const START_ANYWAY_AFTER_FAILS = 2;
 let startWeekRequestedDuringSync = false;
 let cloudSyncIndicatorTimer = null;
 let documentHiddenAt = null;
@@ -1570,6 +1574,7 @@ function selectProfile(profileId) {
   cloudSaveRetryTimer = null;
   isCloudFreshnessCheckPending = false;
   freshnessWaitingForSave = false;
+  freshnessFailCount = 0;
   startWeekRequestedDuringSync = false;
   hideCloudSyncIndicator();
   currentViewingWeekStartDate = null;
@@ -1677,9 +1682,41 @@ function hideCloudSyncIndicator() {
   if (el) el.classList.add('hidden');
 }
 
+// Internet outage (review H6): the wake-up check keeps failing, so the week can't
+// be checked against the other device. A parent may start it anyway; if the other
+// device already started it, the checked save merges both when the internet is back.
+function offerStartAnyway({ needsPin, onStart }) {
+  hideCloudSyncIndicator();
+  const html = `<div class="confirm-detail"><div class="schedule-hero-card"><div class="schedule-hero-label">📡 NO INTERNET</div><div class="schedule-hero-main">Can't check your other device</div><div class="schedule-hero-sub">The new week may already have started there. Start it on this device anyway? Both will be combined when the internet is back.</div></div></div>`;
+  const go = () => {
+    // Lift the hold for this action only; the next wake or reconnect checks again.
+    freshnessWaitingForSave = false;
+    isCloudFreshnessCheckPending = false;
+    startWeekRequestedDuringSync = false;
+    onStart();
+  };
+  showCustomConfirm(
+    "No Internet 📡",
+    html,
+    () => {
+      if (needsPin) promptParentPassword(go, 'Enter the Parent PIN to start the new week without internet.');
+      else go();
+    },
+    null,
+    needsPin ? "Start anyway 🔒" : "Start anyway",
+    "Wait",
+    "pixel-btn info",
+    "pixel-btn"
+  );
+}
+
 // After a tap is held: "Syncing…" if the server is being asked right now,
 // otherwise ask again.
 function holdForCloudFreshness() {
+  if (!freshnessCheckInFlight && freshnessFailCount >= START_ANYWAY_AFTER_FAILS) {
+    offerStartAnyway({ needsPin: true, onStart: () => openStartNewWeekConfirm() });
+    return;
+  }
   startWeekRequestedDuringSync = true;
   showCloudSyncIndicator();
   if (!freshnessCheckInFlight) runCloudFreshnessCheck('tap');
@@ -1716,6 +1753,7 @@ async function runCloudFreshnessCheck(reason = '') {
   if (profileId !== activeProfileId) return;
 
   if (!reached) {
+    freshnessFailCount++;
     // Stay held; the 60 s tick, the online event or a tap retries. Right after
     // reconnecting the server often isn't reachable yet, so try again in 5 s.
     if (reason === 'online') setTimeout(() => {
@@ -1724,11 +1762,16 @@ async function runCloudFreshnessCheck(reason = '') {
     hideCloudSyncIndicator();
     if (startWeekRequestedDuringSync) {
       startWeekRequestedDuringSync = false;
-      showCloudSyncIndicator('📡 No connection yet. Try again in a moment.');
-      cloudSyncIndicatorTimer = setTimeout(hideCloudSyncIndicator, 4000);
+      if (freshnessFailCount >= START_ANYWAY_AFTER_FAILS) {
+        offerStartAnyway({ needsPin: true, onStart: () => openStartNewWeekConfirm() });
+      } else {
+        showCloudSyncIndicator('📡 No connection yet. Try again in a moment.');
+        cloudSyncIndicatorTimer = setTimeout(hideCloudSyncIndicator, 4000);
+      }
     }
     return;
   }
+  freshnessFailCount = 0;
 
   const cloudUpdatedAt = result ? (result.updatedAt || null) : null;
   if (result && cloudUpdatedAt !== lastKnownCloudUpdatedAt) {
@@ -1755,6 +1798,7 @@ async function runCloudFreshnessCheck(reason = '') {
 // The copy is current: lift the wake-up hold and run the checks that were held.
 function releaseFreshnessHold() {
   freshnessWaitingForSave = false;
+  freshnessFailCount = 0;
   isCloudFreshnessCheckPending = false;
   hideCloudSyncIndicator();
   clearActiveDayIfWeekOver();
@@ -1800,6 +1844,14 @@ async function runCloudSave(profileId) {
         cloudSaveRetryDelayMs = 10 * 1000;
         // Changed again while saving: the queued run below saves the rest.
         if (!cloudSaveQueued && JSON.stringify(state) === JSON.stringify(sent)) setCloudSavePending(false);
+        return;
+      }
+      // The child was deleted on another device: stop; the profiles listener
+      // moves this screen to another child (review N2).
+      if (result && result.deleted) {
+        console.warn(`Cloud save: profile ${profileId} no longer exists; not saving it back.`);
+        cloudSaveQueued = false;
+        setCloudSavePending(false);
         return;
       }
       // Another device saved first: fold this device's changes into its copy, retry.
@@ -4132,6 +4184,10 @@ function openResetWeekConfirm() {
     (carryOver) => {
       // Same wake-up hold as Start New Week; the parent taps again once synced.
       if (isCloudFreshnessCheckPending) {
+        if (!freshnessCheckInFlight && freshnessFailCount >= START_ANYWAY_AFTER_FAILS) {
+          offerStartAnyway({ needsPin: false, onStart: () => resetWeekGrid(carryOver) });
+          return;
+        }
         showCloudSyncIndicator('📡 Syncing… try again in a moment.');
         if (!freshnessCheckInFlight) runCloudFreshnessCheck('admin-reset');
         return;
@@ -6228,6 +6284,7 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
     resetCloudFreshness: () => {
       isCloudFreshnessCheckPending = false;
       freshnessWaitingForSave = false;
+      freshnessFailCount = 0;
       freshnessCheckInFlight = false;
       startWeekRequestedDuringSync = false;
       hideCloudSyncIndicator();
