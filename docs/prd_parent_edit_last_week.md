@@ -46,7 +46,7 @@ On tap:
 2. `.layout-container` gets the class `last-week-edit`. Editable cells in that week become interactive with the amber parent tint used by Exception Mode (`#fffbeb`, full opacity).
 3. A bottom floating dock appears (*Persistent Mode Toolbars & Floating Dock Hierarchy*), reusing the `#parent-grace-dock` styling:
    - `✏️ EDITING LAST WEEK` (typographic mode label, coral uppercase, no button styling)
-   - sub-label *"Stars & XP update · badges don't change"*
+   - sub-label that says what Done ✅ will do with the week's badge (since 2026-11-29, see §9.1), e.g. *"Stars & XP update · meet every goal to earn the Caterpie badge"*
    - countdown timer (see §3.3)
    - **Done ✅**, the only button
 4. **Prev / Next** week buttons are disabled while editing, with the tooltip *"Only last week can be fixed"*. The mode is tied to one week.
@@ -93,7 +93,10 @@ The edit path **never** calls `checkAndTriggerWeeklySuccess`, and never touches 
 
 **Past-week badge panel (2026-10-21):** any archived week that was *not won* but now meets every goal (via Fix last week or otherwise) shows a generic star on the week's colour theme and **"✅ Goal completed retroactively!"** instead of "The Pokémon Fled!". No badge is awarded. It never fills a Mega Milestone slot (owner 2026-10-22: the Mega card stays as is); hovering the star or its text says *"…No badge was awarded, and it doesn't count toward the Mega Milestone."*, and the completion dialog and dock note say the same. All-rest weeks (nothing required, nothing ticked) never count. Going forward, parent edits to the *current* week can award or take back its badge (owner 2026-10-21): Exception Mode is judged once at **Done ✅** (no pop-ups mid-edit), and saving Activities that would take a badge back asks first (*"Take back this week's badge? ⚠️"*, Save anyway / Cancel). The take-back notice gives the real number of checks still needed.
 
-**Parent heads-up:** if a fix makes an archived week that was saved as *not won* meet every goal, a parent dialog opens (**🎉 LAST WEEK NOW MEETS EVERY GOAL**, naming the reward(s) to give in person; owner 2026-10-20: the dock note alone was too easy to miss) and the dock sub-label switches to a highlighted *"Last week now meets every goal 🎉 — badges don't update; give the reward in person."* That way the parent isn't left wondering why no badge appeared.
+> [!NOTE]
+> **Superseded in part by §9 (2026-11-28) and §9.1 (2026-11-29):** the most recent archived week's badge is now given at **Done ✅** once it meets every goal, and the per-tap dialog below no longer opens during Fix last week. It still opens when a tick synced from another device completes the week.
+
+**Parent heads-up (2026-10-20, historical):** if a fix makes an archived week that was saved as *not won* meet every goal, a parent dialog opens (**🎉 LAST WEEK NOW MEETS EVERY GOAL**, naming the reward(s) to give in person; owner 2026-10-20: the dock note alone was too easy to miss) and the dock sub-label switches to a highlighted *"Last week now meets every goal 🎉 — badges don't update; give the reward in person."* That way the parent isn't left wondering why no badge appeared.
 
 ### 4.4 XP goes to today's partner
 If the child switched partners since that week, the XP goes to the partner active now. That's acceptable: XP is a reward for the child's effort, not a record of history.
@@ -166,3 +169,27 @@ If the child switched partners since that week, the XP goes to the partner activ
   - celebrates with "🏅 <NAME> BADGE EARNED!" and names the new Pokémon to catch.
 - **Taking it back** (`revokePastWeekBadge`): if Fix last week drops the week below its goals again, it removes that badge copy, makes the week unwon again, undoes the Mega step, and gives this week its carried-over badge back (the new Pokémon returns to the pool) unless this week has already been won. The notice reads "🔒 BADGE TAKEN BACK".
 - **No schema change.** `retroAward` and the badge's `weekStart` are optional fields.
+
+## 9.1 Given at Done ✅ in Fix last week (owner 2026-11-29) — TC118, TC150
+
+**Why:** a parent fixing the week shouldn't need a second trip to Admin to give a badge the child already earned. The dock still said *"badges don't change"*, which was wrong after §9. The owner picked "the mix" over giving it on every tap or keeping it parent-only. Reviewed by the feature review panel: approved with mitigations.
+
+**Behaviour:**
+- Taps in Fix last week still only change stars and XP. Nothing about badges changes per tap, and there's no per-tap "now meets every goal" dialog, so nothing pops on and off while a parent experiments.
+- **Done ✅ or timer expiry** runs `settleLastWeekBadge(weekStart)` once:
+  - if the week now meets every goal and is unwon, it gives the badge (`awardPastWeekBadge`, §9);
+  - if a retroactive badge (`retroAward`) no longer holds, it takes it back (`revokePastWeekBadge`).
+  - A week won on time keeps its badge frozen (§4.3).
+- **Profile switch, opening Admin, and other exits don't settle.** That way a celebration never fires mid-switch. Admin › Tonight's Check-in `🏅 Give <Name>` stays as the fallback.
+- **Ticks synced from another device** that complete last week still open the PIN-gated confirm (§9), unless Fix last week is open. In that case the dock line refreshes and Done settles.
+- The celebration replaces "Edit Window Closed 🔒" at timer expiry, so only one notice shows. It reminds parents to give the weekly reward in person (skipped in the reduced reward views). If it completes the Mega Milestone, it asks to pick the next Mega reward together: ticks stay blocked until one is picked.
+
+**Dock line** (`lastWeekDockText`):
+
+| Week | Line |
+| :--- | :--- |
+| Not complete | Stars & XP update · meet every goal to earn the `<Name>` badge |
+| Complete, badge not given | **Every goal met 🎉 · tap Done ✅ to give the `<Name>` badge** (highlighted) |
+| Badge earned | Stars & XP update · `<Name>` badge earned ✅ |
+| Retroactive badge no longer holds | Not every goal is met · Done ✅ takes back the `<Name>` badge |
+| No `badgeId` (old data) | Stars & XP update |

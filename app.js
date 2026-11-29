@@ -315,7 +315,7 @@ function renderParentGraceDock() {
  * Ends the grace session. When the active column is a past day we return the
  * child to Today so they are never left standing on an unlocked past column.
  */
-function clearParentGrace({ revertToToday = true, notify = false } = {}) {
+function clearParentGrace({ revertToToday = true, notify = false, settle = false } = {}) {
   const wasActive = parentGraceExpiresAt !== 0;
   parentGraceExpiresAt = 0;
   if (parentGraceIntervalId) {
@@ -332,7 +332,7 @@ function clearParentGrace({ revertToToday = true, notify = false } = {}) {
 
   // Fix last week shares this session: ending it returns to the current week.
   const wasLastWeekEdit = isLastWeekEditActive();
-  if (wasLastWeekEdit) endLastWeekEdit();
+  const badgeNoticeShown = wasLastWeekEdit ? endLastWeekEdit({ settle }) : false;
 
   if (revertToToday) {
     const todayRealDay = getLocalDate(state?.timezoneOffset).getDay();
@@ -354,7 +354,8 @@ function clearParentGrace({ revertToToday = true, notify = false } = {}) {
     }
   }
 
-  if (notify) {
+  // A badge celebration or take-back notice replaces "Edit Window Closed" (one modal at a time).
+  if (notify && !badgeNoticeShown) {
     const stayed = bigButtonsPreviewCol !== null;
     showCustomNotification(
       "Edit Window Closed 🔒",
@@ -372,7 +373,7 @@ function startParentGrace() {
   if (parentGraceIntervalId) clearInterval(parentGraceIntervalId);
   parentGraceIntervalId = setInterval(() => {
     if (!isParentGraceActive()) {
-      clearParentGrace({ revertToToday: true, notify: true });
+      clearParentGrace({ revertToToday: true, notify: true, settle: true });
       return;
     }
     renderParentGraceDock();
@@ -404,8 +405,9 @@ function withParentApproval(dateStr, onApproved) {
    A parent opens it from Admin (already PIN-gated) to tick or
    untick activities in the most recent archived week. It rides
    on the grace session for its timer and dock. Runtime-only.
-   Stars, streak and XP update; badges, rewards and Mega
-   progress for that week stay frozen.
+   Stars, streak and XP update per tap. The week's badge (and
+   its Mega step) settles once at Done ✅ or timer expiry
+   (settleLastWeekBadge, PRD §9.1); rewards stay in person.
    ============================================================ */
 let lastWeekEditStart = null; // startDate of the archived week being fixed
 
@@ -427,8 +429,22 @@ function isLastWeekEditCell(dateStr) {
   return !!(interval && interval.startDate === lastWeekEditStart && interval.activeDates.includes(dateStr));
 }
 
-const LAST_WEEK_SUB_DEFAULT = "Stars & XP update · badges don't change";
-const LAST_WEEK_SUB_COMPLETE = "Last week now meets every goal 🎉 — no badge or Mega progress; give the reward in person.";
+const LAST_WEEK_SUB_DEFAULT = "Stars & XP update";
+
+// Dock line for Fix last week: says what Done ✅ will do with the week's badge
+// (owner 2026-11-29, PRD §9.1). Returns { text, highlight }.
+function lastWeekDockText(weekStart) {
+  const history = state.weeklyHistory[weekStart];
+  if (!history || !history.badgeId) return { text: LAST_WEEK_SUB_DEFAULT, highlight: false };
+  const name = getPokemonName(history.badgeId);
+  const meets = archivedWeekMeetsEveryGoal(weekStart);
+  if (history.weeklyClaimed && history.retroAward && !meets) {
+    return { text: `Not every goal is met · Done ✅ takes back the ${name} badge`, highlight: false };
+  }
+  if (history.weeklyClaimed) return { text: `Stars & XP update · ${name} badge earned ✅`, highlight: false };
+  if (meets) return { text: `Every goal met 🎉 · tap Done ✅ to give the ${name} badge`, highlight: true };
+  return { text: `Stars & XP update · meet every goal to earn the ${name} badge`, highlight: false };
+}
 
 function setGraceDockMode(lastWeek) {
   const dock = document.getElementById('parent-grace-dock');
@@ -453,21 +469,25 @@ function archivedWeekMeetsEveryGoal(weekStart) {
   return weekMeetsEveryGoal(weekStart, (state.tasks || []).filter(task => isTaskActiveInWeek(task, weekStart)));
 }
 
-// Was the archived week already complete at the last check? A dialog fires only
-// on the not-complete -> complete transition (owner 2026-10-20: the dock note
-// alone was too easy to miss).
-let lastWeekWasComplete = false;
-
-function refreshLastWeekDockNote({ notify = false } = {}) {
+// Fix last week no longer gives or takes back badges per tap (owner 2026-11-29,
+// PRD §9.1): the dock says what Done ✅ will do, and settleLastWeekBadge runs
+// once at Done or when the timer runs out, so nothing flip-flops while editing.
+function refreshLastWeekDockNote() {
   const sub = document.getElementById('parent-grace-sub');
   if (!sub || !lastWeekEditStart) return;
-  const history = state.weeklyHistory[lastWeekEditStart] || {};
-  if (notify && history.retroAward && !archivedWeekMeetsEveryGoal(lastWeekEditStart)) revokePastWeekBadge(lastWeekEditStart);
-  const nowComplete = !history.weeklyClaimed && archivedWeekMeetsEveryGoal(lastWeekEditStart);
-  sub.textContent = nowComplete ? LAST_WEEK_SUB_COMPLETE : LAST_WEEK_SUB_DEFAULT;
-  sub.classList.toggle('week-complete', nowComplete);
-  if (notify && nowComplete && !lastWeekWasComplete) showLastWeekCompleteNotice(history);
-  lastWeekWasComplete = nowComplete;
+  const { text, highlight } = lastWeekDockText(lastWeekEditStart);
+  sub.textContent = text;
+  sub.classList.toggle('week-complete', highlight);
+}
+
+// Gives last week's badge if it now meets every goal, or takes back a
+// retroactive one that no longer does. Returns true if a notice was shown.
+function settleLastWeekBadge(weekStart) {
+  const history = weekStart && state.weeklyHistory[weekStart];
+  if (!history) return false;
+  if (history.retroAward && history.weeklyClaimed && !archivedWeekMeetsEveryGoal(weekStart)) return revokePastWeekBadge(weekStart);
+  if (canAwardPastWeekBadge(weekStart)) return awardPastWeekBadge(weekStart);
+  return false;
 }
 
 /* Retroactive badge for last week (owner 2026-11-28, docs/prd_parent_edit_last_week.md §9).
@@ -514,11 +534,14 @@ function awardPastWeekBadge(weekStart) {
   const range = interval ? interval.rangeDisplay.split(',')[0] : 'last week';
   const child = state.childName || 'Trainer';
   const extra = megaCompleted
-    ? ' That completes the Mega Milestone, so give the Mega reward too!'
+    ? ' That completes the Mega Milestone, so give the Mega reward too, and pick the next Mega reward together!'
     : (rolled ? ` This week has a new Pokémon to catch: ${getPokemonName(state.activeWeeklyBadgeId)}!` : '');
+  // Parents: the weekly reward is still handed over in person (PRD §9.1).
+  const weekly = rewardsHidden() ? '' : getRewardLabel(history.reward, state.weeklyRewardOptions);
+  const rewardNote = weekly ? ` Parents: give the weekly reward (${weekly}) in person.` : '';
   showCustomNotification(
     `🏅 ${name.toUpperCase()} BADGE EARNED!`,
-    `${child} earned the ${name} Badge for ${range}!${extra}`,
+    `${child} earned the ${name} Badge for ${range}!${extra}${rewardNote}`,
     getArtworkUrl(badgeId),
     megaCompleted,
     null,
@@ -652,23 +675,27 @@ function startLastWeekEdit() {
   setGraceDockMode(true);
   startParentGrace();
   renderState(true);
-  lastWeekWasComplete = false;
   refreshLastWeekDockNote();
   return true;
 }
 
 // Called from clearParentGrace, so every way the session ends (Done, timer,
-// profile switch, Admin open) also leaves Fix last week.
-function endLastWeekEdit() {
-  if (!lastWeekEditStart) return;
+// profile switch, Admin open) also leaves Fix last week. Only Done ✅ and the
+// timer pass settle: true, which gives or takes back the week's badge (PRD §9.1).
+// Returns true if a badge notice was shown.
+function endLastWeekEdit({ settle = false } = {}) {
+  if (!lastWeekEditStart) return false;
+  const weekStart = lastWeekEditStart;
   lastWeekEditStart = null;
   if (layoutContainer) layoutContainer.classList.remove('last-week-edit');
   setGraceDockMode(false);
   currentViewingWeekStartDate = state.weekStartDate;
   renderState(true);
+  return settle ? settleLastWeekBadge(weekStart) : false;
 }
 
-// One tap in Fix last week (PRD §4.2). Never touches badges, claims or Mega progress.
+// One tap in Fix last week (PRD §4.2). Never touches badges, claims or Mega
+// progress: those settle once at Done ✅ (settleLastWeekBadge, PRD §9.1).
 function handleLastWeekToggle(e) {
   const cb = e.target;
   const day = parseInt(cb.dataset.day);
@@ -714,7 +741,7 @@ function handleLastWeekToggle(e) {
   }
   saveState();
   renderState(false);
-  refreshLastWeekDockNote({ notify: true });
+  refreshLastWeekDockNote();
 }
 
 
@@ -1918,7 +1945,9 @@ function resolveCloudConflict(conflict) {
   if (!isLastWeekEditActive()) currentViewingWeekStartDate = state.weekStartDate;
   renderAfterCloudState(activeProfileId);
   if (dropped.length) showSyncNote(dropped);
-  if (lastWeekNowComplete) {
+  // In Fix last week, Done ✅ settles the badge, so just refresh the dock line.
+  if (isLastWeekEditActive()) refreshLastWeekDockNote();
+  else if (lastWeekNowComplete) {
     const history = lastWeekNowComplete;
     whenScreenClear(() => showLastWeekCompleteNotice(history));
   }
@@ -4530,7 +4559,8 @@ function bindDayHeaderEvents() {
   const parentGraceLockBtn = document.getElementById('parent-grace-lock-btn');
   if (parentGraceLockBtn) {
     parentGraceLockBtn.addEventListener('click', () => {
-      clearParentGrace({ revertToToday: true });
+      // Done ✅ (or Lock Now 🔒): in Fix last week this also settles the week's badge.
+      clearParentGrace({ revertToToday: true, settle: true });
     });
   }
 }
@@ -5962,12 +5992,12 @@ function renderProgress() {
     if (!isClaimed && archivedWeekMeetsEveryGoal(currentViewingWeekStartDate)) {
       // Not won at the time, but every goal is met now (e.g. via Fix last week):
       // a badge-style star on the week's colour instead of "The Pokémon Fled!"
-      // (owner 2026-10-21). No badge is awarded retroactively.
+      // (owner 2026-10-21). Its badge can still be given (PRD §9).
       weeklyBadgeSlot.innerHTML = `<div class="goal-completed-star" role="img" aria-label="Goal completed">${EARNED_STAR_HTML}</div>`;
       badgeStatusEl.textContent = '✅ Goal completed retroactively!';
       // Parents: say up front that it doesn't fill a Mega Milestone slot (owner 2026-10-22).
       badgeStatusEl.title = canAwardPastWeekBadge(currentViewingWeekStartDate)
-        ? "Every goal was met after the week ended. It doesn't count toward the Mega Milestone until a parent gives its badge (Admin › Tonight's Check-in)."
+        ? "Every goal was met after the week ended. It doesn't count toward the Mega Milestone until its badge is given: Fix last week › Done ✅, or Admin › Tonight's Check-in."
         : "Every goal was met after the week ended. No badge was awarded, and it doesn't count toward the Mega Milestone.";
       weeklyBadgeSlot.title = badgeStatusEl.title;
       weeklyBadgeSlot.classList.remove('locked');
@@ -6350,6 +6380,7 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
     isParentGraceActive: () => isParentGraceActive(),
     requiresParentApproval: (dateStr) => requiresParentApproval(dateStr),
     clearParentGrace: (opts) => clearParentGrace(opts || { revertToToday: false }),
+    settleLastWeekBadge: (w) => settleLastWeekBadge(w),
     expireParentGrace: () => {
       // Force the window to lapse so the interval tick performs the real
       // expiry path (auto-relock + revert to Today) without a 2s wait.

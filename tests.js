@@ -11121,7 +11121,7 @@ async function runSuite() {
       //      Stars, streak and XP update; badges, claims and Mega progress stay frozen
       //      (docs/prd_parent_edit_last_week.md).
       if (__shouldRun('118')) {
-        console.log("Running Test Case 118: Fix last week edits the most recent archived week (stars/XP update, badges frozen)...");
+        console.log("Running Test Case 118: Fix last week edits the most recent archived week (stars/XP update, badge settles at Done)...");
         const helpers = window.__test_helpers__;
         helpers.resetState();
         await sleep(30);
@@ -11142,7 +11142,7 @@ async function runSuite() {
           const olderStart = addDays(curStart, -14);
           state.weeklyHistory = {
             [olderStart]: { weekStartDay: state.weekStartDay, weeklyClaimed: false, badgeId: 1, xpEarned: 0, megaWeeks: 0 },
-            [lastStart]: { weekStartDay: state.weekStartDay, weeklyClaimed: false, badgeId: 7, xpEarned: 0, megaWeeks: 0 }
+            [lastStart]: { weekStartDay: state.weekStartDay, weeklyClaimed: false, badgeId: 7, xpEarned: 0, megaWeeks: 0, reward: 'Ice cream' }
           };
           const thu = addDays(lastStart, 4);
           state.tasks.forEach(t => { if (t.id !== 'math') state.grid[`${thu}-${t.id}`] = true; });
@@ -11168,7 +11168,7 @@ async function runSuite() {
           await sleep(30);
           assert(layout.classList.contains('last-week-edit'), "Edit mode marks the layout");
           assert(!dock.classList.contains('hidden') && dock.classList.contains('last-week-mode'), "The parent dock shows in last-week mode");
-          assert(dock.textContent.toLowerCase().includes('editing last week') && sub.textContent.includes("badges don't change"), "The dock names the mode and the frozen-badge rule");
+          assert(dock.textContent.toLowerCase().includes('editing last week') && sub.textContent.includes("meet every goal to earn the Squirtle badge") && !sub.classList.contains('week-complete'), `The dock names the mode and says how the badge is earned (got "${sub.textContent}")`);
           assert(doneBtn.textContent === 'Done ✅', "Done ✅ is the dock CTA");
           assert(prevBtn.disabled && nextBtn.disabled && prevBtn.title === 'Only last week can be fixed', "Week navigation is locked and says why");
 
@@ -11191,7 +11191,8 @@ async function runSuite() {
           assert(state.grid[`${thu}-math`] === false && !state.starVault.earnedDates.includes(thu) && partner.xp === 10,
             "Unticking removes the star and the 20 XP");
 
-          // 5. A fix that makes an unwon week meet every goal tells the parent, without awarding anything.
+          // 5. A fix that makes an unwon week meet every goal: the dock says Done ✅ will
+          //    give the badge (owner 2026-11-29, PRD §9.1). No per-tap dialog, nothing given yet.
           for (let d = 0; d < 7; d++) state.tasks.forEach(t => { state.grid[`${addDays(lastStart, d)}-${t.id}`] = true; });
           state.grid[`${thu}-math`] = false;
           // Regression (2026-10-20): goals for last week must use LAST week's exceptions.
@@ -11204,25 +11205,17 @@ async function runSuite() {
           mathInput = document.querySelector('input[data-day="4"][data-task="math"]');
           mathInput.click();
           await sleep(30);
-          assert(sub.textContent.includes('meets every goal') && sub.textContent.includes('give the reward in person'), "The dock tells the parent the week now meets every goal");
-          // Since 2026-11-28 the dialog offers the week's badge (TC150): a confirm with
-          // "Give <badge>" / "Not now". "Not now" keeps badges as they were.
-          const completeDialog = document.getElementById('confirm-modal');
-          assert(!completeDialog.classList.contains('hidden'), "Completing an unwon week opens one parent dialog (not just the dock note)");
-          const cn = completeDialog.textContent;
-          assert(cn.includes('LAST WEEK NOW MEETS EVERY GOAL') && cn.includes('in person') && cn.includes('WEEKLY REWARD') && cn.includes('Mega Milestone') && cn.includes('Give'),
-            "The dialog says the week is complete, offers its badge, and names the reward to give in person");
+          assert(sub.textContent.includes('Every goal met') && sub.textContent.includes('tap Done ✅ to give the Squirtle badge'), `The dock says Done gives the badge (got "${sub.textContent}")`);
           assert(sub.classList.contains('week-complete'), "The dock note switches to its highlighted style");
-          document.getElementById('confirm-no-btn').click();
-          await sleep(30);
-          // Another tick on an already-complete week does not repeat the dialog.
+          const completeDialog = document.getElementById('confirm-modal');
+          assert(completeDialog.classList.contains('hidden') && !document.querySelector('.notif-modal'), "No per-tap dialog: the badge settles at Done");
+          // Un-completing then re-completing never gives anything per tap.
           const extra = document.querySelector('input[data-day="0"][data-task="math"]');
-          extra.click(); await sleep(30); extra.click(); await sleep(30);
-          assert(!completeDialog.classList.contains('hidden'), "Un-completing then re-completing shows the dialog again (once)");
-          document.getElementById('confirm-no-btn').click();
-          await sleep(30);
-          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
-          assert(frozen() === frozenBefore, "Not now: completing the week awards no badge");
+          extra.click(); await sleep(30);
+          assert(sub.textContent.includes('meet every goal to earn') && !sub.classList.contains('week-complete'), "Un-completing switches the dock back");
+          extra.click(); await sleep(30);
+          assert(completeDialog.classList.contains('hidden'), "Re-completing opens no dialog either");
+          assert(frozen() === frozenBefore, "Ticking alone gives no badge");
 
           // 6. Rest cells stay inert.
           state.excused[`${addDays(lastStart, 1)}-piano`] = 'rest';
@@ -11230,10 +11223,15 @@ async function runSuite() {
           await sleep(30);
           assert(document.querySelector('input[data-day="1"][data-task="piano"]').disabled, "Rest cells cannot be edited");
 
-          // 7. Done returns to the current week, read-only for kids.
+          // 7. Done returns to the current week, read-only for kids, and gives the badge.
           doneBtn.click();
           await sleep(30);
           assert(!layout.classList.contains('last-week-edit') && dock.classList.contains('hidden'), "Done ends the mode and hides the dock");
+          assert(state.weeklyHistory[lastStart].weeklyClaimed === true && state.collectedBadges.some(b => b.id === 7 && b.weekStart === lastStart),
+            "Done gives last week's badge now that it meets every goal");
+          const celebration = [...document.querySelectorAll('.notif-modal')].find(n => n.textContent.includes('SQUIRTLE BADGE EARNED'));
+          assert(celebration && celebration.textContent.includes('in person'), "The celebration names the badge and reminds the parent about the weekly reward");
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
           assert(prevBtn.title !== 'Only last week can be fixed', "Week navigation unlocks after Done");
           prevBtn.click();
           await sleep(30);
@@ -14538,6 +14536,42 @@ async function runSuite() {
 
           // Not offered when the week isn't complete.
           assert(helpers.canAwardPastWeekBadge(ended) === false, "Incomplete week: not offered");
+
+          // Fix last week settles the badge at Done ✅ (owner 2026-11-29, PRD §9.1).
+          const fixBtn = document.getElementById('admin-fix-last-week-btn');
+          const dockSub = document.getElementById('parent-grace-sub');
+          const missingKey = `${shift(ended, 6)}-${state.tasks[0].id}`;
+          helpers.refreshFixLastWeekButton();
+          // a) Child switch (or Admin open) ends the edit without settling; Admin still offers it.
+          fixBtn.click(); await sleep(30);
+          state.grid[missingKey] = true;
+          helpers.clearParentGrace({ revertToToday: false });
+          await sleep(30);
+          assert(state.weeklyHistory[ended].weeklyClaimed === false && helpers.canAwardPastWeekBadge(ended), "Leaving Fix last week another way gives nothing; Admin can still give it");
+          clear();
+          // b) Done gives it.
+          fixBtn.click(); await sleep(30);
+          assert(dockSub.textContent.includes('tap Done ✅ to give the Caterpie badge'), `Dock says Done gives Caterpie (got "${dockSub.textContent}")`);
+          document.getElementById('parent-grace-lock-btn').click();
+          await sleep(30);
+          state = window.__app_state__;
+          assert(state.weeklyHistory[ended].weeklyClaimed === true && state.megaWeeks === 3 && state.weeklyHistory[ended].retroAward, "Done ✅ gives the badge and the Mega step");
+          assert([...document.querySelectorAll('.notif-modal')].some(n => n.textContent.includes('CATERPIE BADGE EARNED') && n.textContent.includes('Pizza')), "Celebration names the badge and last week's reward to give in person");
+          clear();
+          // c) Untick, then the timer runs out: it takes the badge back, with no "Edit Window Closed" on top.
+          fixBtn.click(); await sleep(30);
+          assert(dockSub.textContent.includes('Caterpie badge earned'), `Dock shows the badge as earned (got "${dockSub.textContent}")`);
+          const cell = document.querySelector(`input[data-day="6"][data-task="${state.tasks[0].id}"]`);
+          cell.click(); await sleep(30);
+          assert(state.weeklyHistory[ended].weeklyClaimed === true, "Unticking alone doesn't take it back");
+          assert(dockSub.textContent.includes('Done ✅ takes back the Caterpie badge'), `Dock warns Done takes it back (got "${dockSub.textContent}")`);
+          helpers.clearParentGrace({ revertToToday: true, notify: true, settle: true });
+          await sleep(30);
+          state = window.__app_state__;
+          assert(state.weeklyHistory[ended].weeklyClaimed === false && state.megaWeeks === 2 && state.activeWeeklyBadgeId === caterpie, "Timer expiry takes the badge back and restores this week's Caterpie");
+          const notes = [...document.querySelectorAll('.notif-modal')].map(n => n.textContent).join(' ');
+          assert(notes.includes('BADGE TAKEN BACK') && !notes.includes('Edit Window Closed'), "One notice: the take-back replaces Edit Window Closed");
+          clear();
 
           // A 4th week completes the Mega Milestone.
           state.grid[`${shift(ended, 6)}-${state.tasks[0].id}`] = true;

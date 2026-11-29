@@ -1,4 +1,4 @@
-const CACHE_NAME = 'poke-chart-cache-v330';
+const CACHE_NAME = 'poke-chart-cache-v331';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
