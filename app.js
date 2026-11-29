@@ -514,8 +514,17 @@ function awardPastWeekBadge(weekStart) {
   history.weeklyClaimed = true;
   // Mega Milestone: the week fills the next slot, exactly as if it had been won.
   let megaCompleted = false;
+  let megaSlots = null;
   state.megaWeeks = (state.megaWeeks || 0) + 1;
   if (state.megaWeeks >= 4) {
+    // The celebration shows the cycle just finished, but megaWeeks resets below,
+    // so take its four badges now: the last four, minus this week's if already won.
+    const thisWeeks = state.weeklyClaimed ? state.activeWeeklyBadgeId : null;
+    const cycle = state.collectedBadges.filter(b => b.weekStart === weekStart || b.id !== thisWeeks).slice(-4);
+    megaSlots = [0, 1, 2, 3].map(index => {
+      const b = cycle[index];
+      return { index, isUnlocked: !!b, id: b ? b.id : null, name: b ? b.name : '', themeClass: `badge-theme-${index + 1}` };
+    });
     state.megaWeeks = 0;
     state.megaReward = '';
     megaCompleted = true;
@@ -533,19 +542,33 @@ function awardPastWeekBadge(weekStart) {
   const interval = getLastArchivedInterval();
   const range = interval ? interval.rangeDisplay.split(',')[0] : 'last week';
   const child = state.childName || 'Trainer';
-  const extra = megaCompleted
-    ? ' That completes the Mega Milestone, so give the Mega reward too, and pick the next Mega reward together!'
-    : (rolled ? ` This week has a new Pokémon to catch: ${getPokemonName(state.activeWeeklyBadgeId)}!` : '');
-  // Parents: the weekly reward is still handed over in person (PRD §9.1).
-  const weekly = rewardsHidden() ? '' : getRewardLabel(history.reward, state.weeklyRewardOptions);
-  const rewardNote = weekly ? ` Parents: give the weekly reward (${weekly}) in person.` : '';
+  // Same layout as WEEKLY SUCCESS: one short line, then reward boxes, then one
+  // follow-up line (owner 2026-11-29: a single paragraph ran on and was hard to read).
+  let message = `<p class="notif-desc">${child} earned the <strong>${name} Badge</strong> for <strong>${range}</strong>!</p>`;
+  if (!rewardsHidden()) {
+    const weekly = getRewardLabel(history.reward, state.weeklyRewardOptions) || 'Weekly Reward';
+    message += `<div class="notif-rewards-container">`;
+    if (megaCompleted) {
+      const mega = getRewardLabel(history.megaReward, state.megaRewardOptions) || 'Mega Reward';
+      message += `<div class="reward-box mega"><div class="reward-box-header">🏆 MEGA REWARD 🏆</div><div class="reward-box-name">${mega}</div></div>`;
+    }
+    message += `<div class="reward-box"><div class="reward-box-header">🎁 WEEKLY REWARD 🎁</div><div class="reward-box-name">${weekly}</div></div></div>`;
+  }
+  if (megaCompleted) {
+    message += `<p class="notif-desc">👑 Mega Milestone complete! Pick the next Mega reward together.</p>`;
+  } else if (rolled) {
+    message += `<p class="notif-desc">New Pokémon to catch this week: <strong>${getPokemonName(state.activeWeeklyBadgeId)}</strong></p>`;
+  }
   showCustomNotification(
     `🏅 ${name.toUpperCase()} BADGE EARNED!`,
-    `${child} earned the ${name} Badge for ${range}!${extra}${rewardNote}`,
+    message,
     getArtworkUrl(badgeId),
     megaCompleted,
     null,
-    'evolution-celebration'
+    'evolution-celebration',
+    'Awesome!',
+    '',
+    megaSlots
   );
   return true;
 }
@@ -2385,14 +2408,15 @@ export function showCustomConfirm(title, message, onYesCallback, onNoCallback, y
   };
 }
 
-export function showCustomNotification(title, message, imageUrl = null, isMega = false, callback = null, extraClass = '', buttonLabel = 'Awesome!', buttonClass = '') {
+export function showCustomNotification(title, message, imageUrl = null, isMega = false, callback = null, extraClass = '', buttonLabel = 'Awesome!', buttonClass = '', megaSlots = null) {
   const notifModal = document.createElement('div');
   notifModal.className = `modal notif-modal ${isMega ? 'mega-celebration' : ''} ${extraClass}`;
   
   let imageHtml = '';
   if (isMega) {
     imageHtml = `<div class="notif-mega-badges-row">`;
-    getMegaSlotBadges().forEach(({ index: idx, id, themeClass }) => {
+    // megaSlots: a caller that already reset megaWeeks (retroactive badge) passes the finished cycle.
+    (megaSlots || getMegaSlotBadges()).forEach(({ index: idx, id, themeClass }) => {
       if (id) {
         const imgUrl = `${getArtworkUrl(id)}`;
         const name = getPokemonName(id);

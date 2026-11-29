@@ -11230,7 +11230,8 @@ async function runSuite() {
           assert(state.weeklyHistory[lastStart].weeklyClaimed === true && state.collectedBadges.some(b => b.id === 7 && b.weekStart === lastStart),
             "Done gives last week's badge now that it meets every goal");
           const celebration = [...document.querySelectorAll('.notif-modal')].find(n => n.textContent.includes('SQUIRTLE BADGE EARNED'));
-          assert(celebration && celebration.textContent.includes('in person'), "The celebration names the badge and reminds the parent about the weekly reward");
+          assert(celebration && celebration.querySelector('.reward-box') && celebration.textContent.includes('WEEKLY REWARD') && celebration.querySelectorAll('.notif-desc').length >= 1,
+            "The celebration names the badge and shows the weekly reward in its own box (Weekly Success layout)");
           document.querySelectorAll('.notif-modal').forEach(el => el.remove());
           assert(prevBtn.title !== 'Only last week can be fixed', "Week navigation unlocks after Done");
           prevBtn.click();
@@ -14580,6 +14581,10 @@ async function runSuite() {
           helpers.awardPastWeekBadge(ended);
           state = window.__app_state__;
           assert(state.megaWeeks === 0 && state.megaReward === '', "Fourth week: Mega Milestone completes and resets");
+          const megaNotif = document.querySelector('.notif-modal.mega-celebration');
+          assert(megaNotif && megaNotif.querySelectorAll('.notif-badge-img').length === 4 && !megaNotif.querySelector('.notif-badge-wrapper.placeholder'),
+            "The Mega celebration shows the four badges of the finished cycle, not empty slots");
+          assert(megaNotif.querySelectorAll('.reward-box').length === 2 && megaNotif.textContent.includes('Pick the next Mega reward'), "Mega and weekly reward boxes, then the pick-next line");
           clear();
         } finally {
           clear();

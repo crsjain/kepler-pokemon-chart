@@ -182,7 +182,7 @@ If the child switched partners since that week, the XP goes to the partner activ
   - A week won on time keeps its badge frozen (§4.3).
 - **Profile switch, opening Admin, and other exits don't settle.** That way a celebration never fires mid-switch. Admin › Tonight's Check-in `🏅 Give <Name>` stays as the fallback.
 - **Ticks synced from another device** that complete last week still open the PIN-gated confirm (§9), unless Fix last week is open. In that case the dock line refreshes and Done settles.
-- The celebration replaces "Edit Window Closed 🔒" at timer expiry, so only one notice shows. It reminds parents to give the weekly reward in person (skipped in the reduced reward views). If it completes the Mega Milestone, it asks to pick the next Mega reward together: ticks stay blocked until one is picked.
+- The celebration replaces "Edit Window Closed 🔒" at timer expiry, so only one notice shows. It uses the WEEKLY SUCCESS layout (owner 2026-11-29: one paragraph ran on and was hard to read): a short "earned the <Name> Badge for <dates>!" line, the 🎁 WEEKLY REWARD box (plus 🏆 MEGA REWARD on a 4th win; no boxes in the reduced reward views), then one line: the new Pokémon to catch, or "Mega Milestone complete! Pick the next Mega reward together." (ticks stay blocked until one is picked).
 
 **Dock line** (`lastWeekDockText`):
 
