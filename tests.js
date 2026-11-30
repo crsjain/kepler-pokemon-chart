@@ -14744,8 +14744,14 @@ async function runSuite() {
           assert(document.querySelectorAll('#admin-delete-family-list li').length === 3, "What goes is a 3-item list, not one long sentence");
           assert(document.activeElement === pw, "Focus goes to the password field");
           assert(holdBtn.disabled, "Hold button is disabled until a password is typed");
+          const ctaSub = holdBtn.querySelector('.adm-hold-cta-sub');
+          assert(ctaSub && ctaSub.textContent === 'Type the password first' && holdBtn.getAttribute('aria-describedby') === ctaSub.id,
+            "The instruction lives inside the button and says what's missing");
+          assert(!document.querySelector('#admin-delete-family-dialog .adm-delete-family-hint'), "No floating hint under the password field");
+          assert(document.getElementById('admin-delete-family-desc').textContent.includes("can't be undone"), "'Can't be undone' sits with the consequences");
           typePw('secret1');
           assert(!holdBtn.disabled && holdBtn.classList.contains('adm-hold-btn'), "Typing a password arms the hold");
+          assert(ctaSub.textContent === 'Press and hold for 5 seconds' && holdBtn.querySelector('.adm-hold-cta-label').textContent === 'Hold to delete everything', "Ready: the button says how to use it");
           document.getElementById('admin-delete-family-backup-btn').click();
           await sleep(30);
           assert(calls.export === 1, "Copy family backup code first runs the family export");

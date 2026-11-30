@@ -8552,6 +8552,27 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
   border: 2px solid #cbd5e1;
 }
 
+/* Hold CTA: label + its instruction on a second line (UX Rule 10). */
+#admin-delete-family-dialog .pixel-btn.adm-hold-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 6px 16px;
+  white-space: normal;
+  line-height: 1.2;
+}
+
+#admin-delete-family-dialog .adm-hold-cta-sub {
+  display: block;
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 700;
+  font-size: 0.8rem;
+  opacity: 0.92;
+}
+
 #admin-delete-family-dialog .adm-dialog-actions .pixel-btn.adm-danger {
   background: var(--adm-danger);
   color: #ffffff;

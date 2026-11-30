@@ -1282,9 +1282,24 @@ function setDeleteFamilyError(message) {
   error.classList.toggle('hidden', !message);
 }
 
+// The CTA carries its own instruction as a second line (UX Rule 10), so the
+// "how" sits on the button instead of floating under the password field.
+function setDeleteFamilyCta(label, sub) {
+  const { confirm } = deleteFamilyEls();
+  if (!confirm) return;
+  const labelEl = confirm.querySelector('.adm-hold-cta-label');
+  const subEl = confirm.querySelector('.adm-hold-cta-sub');
+  if (labelEl) labelEl.textContent = label;
+  if (subEl) subEl.textContent = sub;
+}
+
 function syncDeleteFamilyConfirm() {
   const { input, confirm } = deleteFamilyEls();
-  if (confirm) confirm.disabled = deleteFamilyBusy || !(input && input.value);
+  if (!confirm) return;
+  const hasPassword = !!(input && input.value);
+  confirm.disabled = deleteFamilyBusy || !hasPassword;
+  if (deleteFamilyBusy) setDeleteFamilyCta('Deleting...', 'Please wait');
+  else setDeleteFamilyCta('Hold to delete everything', hasPassword ? 'Press and hold for 5 seconds' : 'Type the password first');
 }
 
 function armDeleteFamilyHold() {
@@ -1311,7 +1326,7 @@ export function openDeleteFamilyDialog() {
     adminNotice('Not Signed In', describeAuthError({ code: 'auth/no-current-user' }));
     return;
   }
-  els.desc.textContent = `This permanently deletes ${email} and everything in it. Every device will be signed out.`;
+  els.desc.textContent = `This permanently deletes ${email} and everything in it. It can't be undone, and every device will be signed out.`;
   const list = document.getElementById('admin-delete-family-list');
   if (list) {
     list.innerHTML = '';
@@ -1324,7 +1339,6 @@ export function openDeleteFamilyDialog() {
   els.input.value = '';
   deleteFamilyBusy = false;
   setDeleteFamilyError('');
-  els.confirm.textContent = 'Hold to delete everything';
   syncDeleteFamilyConfirm();
   armDeleteFamilyHold();
   els.dialog.classList.remove('hidden');
@@ -1361,7 +1375,6 @@ async function runDeleteFamily() {
   }
   deleteFamilyBusy = true;
   setDeleteFamilyError('');
-  els.confirm.textContent = 'Deleting...';
   syncDeleteFamilyConfirm();
   if (els.cancel) els.cancel.disabled = true;
   try {
@@ -1371,7 +1384,6 @@ async function runDeleteFamily() {
     console.error('Delete family account failed:', err);
     deleteFamilyBusy = false;
     if (els.cancel) els.cancel.disabled = false;
-    els.confirm.textContent = 'Hold to delete everything';
     if (err && err.stage === 'account') {
       setDeleteFamilyError("The family's data is deleted, but the sign-in account couldn't be removed. Hold again to finish.");
     } else {
