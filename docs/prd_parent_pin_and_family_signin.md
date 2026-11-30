@@ -149,6 +149,8 @@ The evaluation (`adminPassword` read/write map, options, review panel) was appro
 
 **Change log**
 
+- 2026-11-30 (Phase 3 gate): the doc-level field is **re-verified on prod and staging**. On prod, the owner's Firebase console screenshot shows `users/{uid}.adminPassword` as a top-level string (doc `updatedAt` 2026-11-29T21:25Z). On staging, an emulator REST read found it present (2026-11-29). The Phase 3 preconditions (Phase 2 live ≥ 7 days, doc field re-verified) are met.
+
 - 2026-10-19 (Phase 2 deployed): Phase 2 shipped after 3+ days of owner use in prod (R5 required ≥ 1). Phase 3's gate is unchanged: Phase 2 live ≥ 7 days, and the table's earliest date stays **2026-10-29**. That date was derived from the original Phase 2 date; Phase 2's actual ship date + 7 days is 2026-10-26, so the owner may choose to start Phase 3 from 2026-10-26 without breaking the 7-day rule.
 
 - 2026-10-15 (Phase 2 gate): the doc-level field is **verified on both prod and staging**. On prod, the owner checked the Firebase console: `users/{uid}.adminPassword` is a top-level string, written 2026-10-15T15:05Z. On staging, an emulator REST read found the field present and matching the child copy. The only remaining Phase 2 precondition is ≥ 1 day of owner use in prod (R5), so the earliest deploy is 2026-10-16.
