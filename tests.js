@@ -62,6 +62,15 @@ function __shouldRun(id) {
   return run;
 }
 
+// Delete a child is pick-then-act (prd_parent_pin_and_family_signin.md §8 F4):
+// choose the child in Admin › Data's select, then the one Delete child button.
+function pickChildToDelete(profileId) {
+  const select = document.getElementById('admin-delete-child-select');
+  select.value = profileId;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  return document.getElementById('admin-delete-child-btn');
+}
+
 function sleep(ms, force = false) {
   const isHeadless = location.search.includes('headless=true');
   const scale = (isHeadless && !force) ? 0.1 : 1.0;
@@ -2143,7 +2152,8 @@ async function runSuite() {
         // Sim click delete for profile_1
         // Delete child lives in Admin › Data › "Delete or reset data" (§8 F4), not on the row.
         assert(!items[0].querySelector('.delete-profile-btn'), "Family rows no longer carry a Delete button");
-        const deleteBtn = document.querySelector('#admin-delete-children-list .delete-profile-btn[data-id="profile_1"]');
+        const deleteBtn = pickChildToDelete('profile_1');
+        assert(deleteBtn.dataset.id === 'profile_1' && !deleteBtn.disabled, "Choosing a child arms the one Delete child button");
         assert(deleteBtn, "Delete button should exist for Test Child 1");
         deleteBtn.click();
         
@@ -8357,15 +8367,17 @@ async function runSuite() {
         // Phase 3: profile-row icon buttons meet the 42px touch-target minimum.
         document.querySelector('.admin-nav-btn[data-admin-section="children"]').click();
         adminModal.querySelector('.modal-content').getAnimations().forEach(a => a.finish());
-        const tapTarget = (sel) => {
-          const r = document.querySelector(`${sel}[data-id="${kidId}"]`).getBoundingClientRect();
-          assert(Math.round(r.width) >= 42 && Math.round(r.height) >= 42, `${sel} must be at least 42x42, got ${r.width}x${r.height}`);
+        const tapTarget = (el, label) => {
+          const r = el.getBoundingClientRect();
+          assert(Math.round(r.width) >= 42 && Math.round(r.height) >= 42, `${label} must be at least 42x42, got ${r.width}x${r.height}`);
         };
-        tapTarget('.edit-rewards-btn');
+        tapTarget(document.querySelector(`.edit-rewards-btn[data-id="${kidId}"]`), 'Edit Rewards');
         document.querySelector('.admin-nav-btn[data-admin-section="data"]').click();
         document.getElementById('admin-danger-details').open = true;
-        tapTarget('.delete-profile-btn');
-        document.querySelector(`.delete-profile-btn[data-id="${kidId}"]`).click();
+        const delChildBtn = pickChildToDelete(kidId);
+        tapTarget(delChildBtn, 'Delete child');
+        tapTarget(document.getElementById('admin-delete-child-select'), 'Child picker');
+        delChildBtn.click();
         await sleep(50);
         assert(confirmModal.querySelector('.schedule-hero-card.danger') !== null, "Delete confirm should use the .danger hero card");
         inline = confirmModal.querySelectorAll('.confirm-detail [style]').length;
@@ -8835,8 +8847,9 @@ async function runSuite() {
         const settingsPrimaries = [...document.querySelectorAll('#admin-pane-today .adm-primary')];
         assert(settingsPrimaries.length === 1 && settingsPrimaries[0].id === 'exceptions-btn', "Set Exceptions must be the sole primary on Settings");
         assert(document.querySelector('#admin-pane-today button, #admin-pane-today select, #admin-pane-today input').id === 'exceptions-btn', "Set Exceptions must stay first in the Settings tab order");
-        const redBtns = [...adminModal.querySelectorAll('.adm-danger')];
-        assert(redBtns.length === 2 && redBtns.every(b => b.closest('#admin-danger-details .danger-zone-section')), "Red appears only in the danger cards inside Delete or reset data");
+        assert(adminModal.querySelectorAll('.adm-danger').length === 0, "No solid red buttons in Admin: solid red is saved for the final confirm / hold");
+        const dangerBtns = [...adminModal.querySelectorAll('#admin-danger-details .pixel-btn')];
+        assert(dangerBtns.length === 3 && dangerBtns.every(b => b.classList.contains('adm-quiet-danger')), "Delete or reset data uses three outlined destructive buttons");
         const lockToggle = document.getElementById('admin-lock-past-days-toggle');
         assert(lockToggle.type === 'checkbox' && lockToggle.closest('label.switch'), "Past-day control is the same checkbox inside a .switch");
         assert(getComputedStyle(document.querySelector('#admin-pane-tasks .admin-tasks-actions')).position === 'sticky', "Activities Save bar must be sticky");
@@ -9013,7 +9026,7 @@ async function runSuite() {
         assert(childEyebrows.length >= 3 && childEyebrows.every(el => el.textContent === 'This child · Nova'), "Per-child cards carry a 'This child · Nova' eyebrow");
         const eyebrowTexts = [...adminModal.querySelectorAll('#admin-pane-data .adm-eyebrow')].map(el => el.textContent);
         assert(eyebrowTexts.includes('Whole family') && eyebrowTexts.includes('This device'), `Data cards label their scope; got ${eyebrowTexts.join(' | ')}`);
-        assert(document.querySelectorAll('#admin-pane-data .adm-card').length === 6 && document.getElementById('admin-wipe-btn').closest('#admin-danger-details .adm-card--danger'), "Data has 6 cards; Reset sits in a danger card inside Delete or reset data");
+        assert(document.querySelectorAll('#admin-pane-data .adm-card').length === 3 && document.getElementById('admin-wipe-btn').closest('#admin-danger-details .adm-danger-row'), "Data has 3 cards; Reset is a row inside Delete or reset data");
         assert(document.getElementById('admin-force-update-btn').textContent.includes('Reload latest version'), "Force App Update is relabelled 'Reload latest version'");
         assert(document.getElementById('toggle-debug-sidebar').closest('details.adm-advanced'), "Debug sidebar lives under Advanced");
         assert([...document.querySelectorAll('#admin-pane-data .admin-option-hint')].some(el => el.textContent.includes('Includes the Parent PIN')), "Family backup warns that it includes the PIN");
@@ -9795,7 +9808,7 @@ async function runSuite() {
         // 4. Delete child: hold too; Cancel after arming leaves nothing armed.
         document.getElementById('admin-tab-children').click();
         await sleep(20);
-        document.querySelector(`.delete-profile-btn[data-id="${lyraId}"]`).click();
+        pickChildToDelete(lyraId).click();
         await sleep(30);
         assert(isOpen(confirmModal) && yesBtn.classList.contains('adm-hold-btn') && isOpen(hint), "Delete child arms the hold");
         yesBtn.click();
@@ -9804,7 +9817,7 @@ async function runSuite() {
         document.getElementById('confirm-no-btn').click();
         await sleep(20);
         assert(!yesBtn.classList.contains('adm-hold-btn') && !isOpen(hint), "Cancel detaches the hold");
-        document.querySelector(`.delete-profile-btn[data-id="${lyraId}"]`).click();
+        pickChildToDelete(lyraId).click();
         await sleep(30);
         pointer('pointerdown');
         await realSleep(HOLD + 60);
@@ -14697,8 +14710,22 @@ async function runSuite() {
           assert(r.height >= 48, `Summary is a big tap target (got ${r.height})`);
           assert(details.contains(document.getElementById('admin-wipe-btn')), "Reset This Child's Progress is inside");
           assert(details.contains(document.getElementById('admin-delete-family-btn')), "Delete family account is inside");
-          const delRows = details.querySelectorAll('#admin-delete-children-list .delete-profile-btn');
-          assert(delRows.length === 2 && delRows[1].dataset.name === 'Lyra', "One Delete per child, inside the section");
+          details.open = true;
+          adminModal.querySelector('.modal-content').getAnimations().forEach(a => a.finish());
+          // Senior UX pass: flat rows, no nested cards, content-width outlined buttons.
+          const rows = details.querySelectorAll('.adm-danger-row');
+          assert(rows.length === 3 && !details.querySelector('.adm-card'), "Three flat rows, no cards nested inside the panel");
+          for (const b of details.querySelectorAll('.pixel-btn')) {
+            assert(b.classList.contains('adm-quiet-danger') && b.getBoundingClientRect().width < rows[0].getBoundingClientRect().width * 0.6, `${b.id} is an outlined, content-width button`);
+          }
+          const sel = document.getElementById('admin-delete-child-select');
+          const delChild = document.getElementById('admin-delete-child-btn');
+          assert(details.querySelectorAll('.delete-profile-btn').length === 1, "One Delete child button, not one per child");
+          assert([...sel.options].map(o => o.textContent).join('|') === 'Choose a child|Kepler|Lyra', `The picker lists every child by full name (got ${[...sel.options].map(o => o.textContent).join('|')})`);
+          assert(delChild.disabled, "Delete child is disabled until a child is chosen");
+          pickChildToDelete('k_lyra');
+          assert(!delChild.disabled && delChild.dataset.name === 'Lyra' && delChild.getAttribute('aria-label') === 'Delete Lyra', "Choosing Lyra arms Delete child for Lyra");
+          details.open = false;
           assert(!document.querySelector('#admin-profiles-list .delete-profile-btn'), "Family rows no longer carry Delete");
           details.open = true;
           document.getElementById('close-admin-modal-btn').click();
@@ -14712,8 +14739,9 @@ async function runSuite() {
           document.getElementById('admin-delete-family-btn').click();
           await sleep(20);
           assert(isOpen(dialog), "Delete family account opens its dialog");
-          const desc = document.getElementById('admin-delete-family-desc').textContent;
-          assert(desc.includes('family@example.com') && desc.includes('Kepler and Lyra') && desc.includes('Parent PIN'), `Dialog names the account, the children and the PIN (got "${desc}")`);
+          const desc = document.getElementById('admin-delete-family-desc').textContent + ' ' + document.getElementById('admin-delete-family-list').textContent;
+          assert(desc.includes('family@example.com') && desc.includes('2 charts: Kepler and Lyra') && desc.includes('Parent PIN'), `Dialog names the account, the children and the PIN (got "${desc}")`);
+          assert(document.querySelectorAll('#admin-delete-family-list li').length === 3, "What goes is a 3-item list, not one long sentence");
           assert(document.activeElement === pw, "Focus goes to the password field");
           assert(holdBtn.disabled, "Hold button is disabled until a password is typed");
           typePw('secret1');

@@ -1517,36 +1517,43 @@ function renderAdminProfilesList() {
 }
 
 
-// Delete a child (§8 F4): rows live in the collapsed "Delete or reset data"
-// section of Admin › Data, not on the Family rows.
+// Delete a child (§8 F4): pick-then-act in the collapsed "Delete or reset data"
+// section of Admin › Data. One select + one button (not a button per child), so
+// a mis-tap can't hit the wrong child; the confirm names the child and holds 2 s.
 function renderAdminDeleteChildList() {
-  const list = document.getElementById('admin-delete-children-list');
-  if (!list) return;
-  list.innerHTML = '';
-  if (profilesList.length === 0) {
-    list.innerHTML = '<p class="no-profiles">No children yet.</p>';
-    return;
-  }
+  const select = document.getElementById('admin-delete-child-select');
+  const btn = document.getElementById('admin-delete-child-btn');
+  if (!select || !btn) return;
+  const keep = select.value;
+  select.innerHTML = '';
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = profilesList.length ? 'Choose a child' : 'No children yet';
+  select.appendChild(placeholder);
   profilesList.forEach(profile => {
-    const row = document.createElement('div');
-    row.className = 'adm-delete-child-row';
-    const name = document.createElement('span');
-    name.className = 'adm-delete-child-name';
-    name.textContent = profile.name;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'pixel-btn adm-quiet-danger delete-profile-btn';
-    btn.dataset.id = profile.id;
-    btn.dataset.name = profile.name;
-    btn.setAttribute('aria-label', `Delete ${profile.name}`);
-    btn.textContent = 'Delete';
+    const opt = document.createElement('option');
+    opt.value = profile.id;
+    opt.textContent = profile.name;
+    select.appendChild(opt);
+  });
+  select.disabled = profilesList.length === 0;
+  select.value = profilesList.some(p => p.id === keep) ? keep : '';
+  const sync = () => {
+    const profile = profilesList.find(p => p.id === select.value);
+    btn.disabled = !profile;
+    btn.dataset.id = profile ? profile.id : '';
+    btn.dataset.name = profile ? profile.name : '';
+    btn.setAttribute('aria-label', profile ? `Delete ${profile.name}` : 'Delete child');
+  };
+  sync();
+  if (!select.dataset.bound) {
+    select.dataset.bound = 'true';
+    select.addEventListener('change', () => renderAdminDeleteChildList());
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      confirmDeleteChild(btn);
+      if (!btn.disabled && btn.dataset.id) confirmDeleteChild(btn);
     });
-    row.append(name, btn);
-    list.appendChild(row);
-  });
+  }
 }
 
 function confirmDeleteChild(deleteBtn) {

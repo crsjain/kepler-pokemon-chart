@@ -8,27 +8,27 @@
   <meta name="theme-color" content="#2a71d0">
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="icon" href="icon.png" type="image/png">
-  <link rel="stylesheet" href="style.css?v=11.89">
+  <link rel="stylesheet" href="style.css?v=11.90">
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Fredoka+One&family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
   <script type="importmap">
   {
     "imports": {
-      "./app.js": "./app.js?v=11.89",
-      "./state.js": "./state.js?v=11.89",
-      "./firebase.js": "./firebase.js?v=11.89",
-      "./migrations.js": "./migrations.js?v=11.89",
-      "./vault.js": "./vault.js?v=11.89",
-      "./badges.js": "./badges.js?v=11.89",
-      "./shop.js": "./shop.js?v=11.89",
-      "./guide.js": "./guide.js?v=11.89",
-      "./pokemon_data.js": "./pokemon_data.js?v=11.89",
-      "./date_utils.js": "./date_utils.js?v=11.89",
-      "./admin.js": "./admin.js?v=11.89",
-      "./rewards_admin.js": "./rewards_admin.js?v=11.89",
-      "./audio.js": "./audio.js?v=11.89",
-      "./modal_backdrop.js": "./modal_backdrop.js?v=11.89",
-      "./sparkles.js": "./sparkles.js?v=11.89",
-      "./emoji_data.js": "./emoji_data.js?v=11.89"
+      "./app.js": "./app.js?v=11.90",
+      "./state.js": "./state.js?v=11.90",
+      "./firebase.js": "./firebase.js?v=11.90",
+      "./migrations.js": "./migrations.js?v=11.90",
+      "./vault.js": "./vault.js?v=11.90",
+      "./badges.js": "./badges.js?v=11.90",
+      "./shop.js": "./shop.js?v=11.90",
+      "./guide.js": "./guide.js?v=11.90",
+      "./pokemon_data.js": "./pokemon_data.js?v=11.90",
+      "./date_utils.js": "./date_utils.js?v=11.90",
+      "./admin.js": "./admin.js?v=11.90",
+      "./rewards_admin.js": "./rewards_admin.js?v=11.90",
+      "./audio.js": "./audio.js?v=11.90",
+      "./modal_backdrop.js": "./modal_backdrop.js?v=11.90",
+      "./sparkles.js": "./sparkles.js?v=11.90",
+      "./emoji_data.js": "./emoji_data.js?v=11.90"
     }
   }
   </script>
@@ -1162,32 +1162,43 @@
                 </div>
               </details>
             </div>
-            <hr class="admin-danger-divider">
             <!-- Delete or reset data (prd_parent_pin_and_family_signin.md §8 F4): closed
-                 every time Admin opens, so the destructive actions take an extra tap. -->
+                 every time Admin opens, so the destructive actions take an extra tap.
+                 Flat rows (scope + help left, one outlined button right); solid red is
+                 kept for the final confirm / hold. -->
             <details id="admin-danger-details" class="adm-danger-details">
               <summary>
                 <span class="adm-danger-summary-title">⚠️ Delete or reset data</span>
                 <span class="adm-danger-summary-sub">Reset progress, delete a child, or delete the family account</span>
               </summary>
               <div class="adm-danger-body">
-                <div class="danger-zone-section adm-card adm-card--danger">
-                  <span class="adm-eyebrow" data-admin-scope-eyebrow="child">This child</span>
-                  <h4>Reset progress</h4>
-                  <button id="admin-wipe-btn" class="pixel-btn adm-danger">Reset This Child's Progress</button>
-                  <div class="admin-option-hint danger-zone-hint">Activities, rewards, and settings are kept. Other children are not affected.</div>
+                <div class="adm-danger-row">
+                  <div class="adm-danger-row-text">
+                    <span class="adm-eyebrow" data-admin-scope-eyebrow="child">This child</span>
+                    <span class="adm-danger-row-help">Levels, Pokémon, badges and stars go back to the start. Activities, rewards and settings are kept.</span>
+                  </div>
+                  <div class="adm-danger-row-actions">
+                    <button id="admin-wipe-btn" class="pixel-btn adm-quiet-danger">Reset This Child's Progress</button>
+                  </div>
                 </div>
-                <div id="admin-delete-child-card" class="danger-zone-section adm-card adm-card--danger">
-                  <span class="adm-eyebrow">One child</span>
-                  <h4>Delete a child</h4>
-                  <div class="admin-option-hint danger-zone-hint">Removes the child and all their progress. Other children are not affected.</div>
-                  <div id="admin-delete-children-list" class="adm-delete-child-list"></div>
+                <div id="admin-delete-child-row" class="adm-danger-row">
+                  <div class="adm-danger-row-text">
+                    <span class="adm-eyebrow">One child</span>
+                    <span id="admin-delete-child-help" class="adm-danger-row-help">Removes the child and all their progress. Other children are not affected.</span>
+                  </div>
+                  <div class="adm-danger-row-actions">
+                    <select id="admin-delete-child-select" class="adm-danger-select" aria-label="Child to delete" aria-describedby="admin-delete-child-help"></select>
+                    <button type="button" id="admin-delete-child-btn" class="pixel-btn adm-quiet-danger delete-profile-btn" disabled>Delete child</button>
+                  </div>
                 </div>
-                <div id="admin-delete-family-card" class="danger-zone-section adm-card adm-card--danger">
-                  <span class="adm-eyebrow">Whole family</span>
-                  <h4>Delete family account</h4>
-                  <div class="admin-option-hint danger-zone-hint">Deletes every child's chart, the Parent PIN and the family sign-in account. Every device is signed out.</div>
-                  <button type="button" id="admin-delete-family-btn" class="pixel-btn adm-danger">Delete family account</button>
+                <div id="admin-delete-family-row" class="adm-danger-row">
+                  <div class="adm-danger-row-text">
+                    <span class="adm-eyebrow">Whole family</span>
+                    <span class="adm-danger-row-help">Every chart, the Parent PIN and the family sign-in account. Every device is signed out.</span>
+                  </div>
+                  <div class="adm-danger-row-actions">
+                    <button type="button" id="admin-delete-family-btn" class="pixel-btn adm-quiet-danger">Delete Family Account</button>
+                  </div>
                 </div>
               </div>
             </details>
@@ -1206,6 +1217,7 @@
       <div class="modal-content adm-dialog adm-delete-family-dialog">
         <h2 id="admin-delete-family-title">Delete family account?</h2>
         <p id="admin-delete-family-desc" class="adm-dialog-desc"></p>
+        <ul id="admin-delete-family-list" class="adm-delete-family-list"></ul>
         <div class="adm-delete-family-backup">
           <button type="button" id="admin-delete-family-backup-btn" class="pixel-btn adm-secondary">📤 Copy family backup code first</button>
           <p class="admin-option-hint">To restore later, sign in to a new account and paste it into Family backup › Restore from code.</p>
@@ -1389,7 +1401,7 @@
   </div>
 
   <script src="particles.js?v=10.8"></script>
-  <script type="module" src="app.js?v=11.89" onerror="window.onerror('Failed to load application script module. Please verify that the local web server is running and refresh.', this.src, 0, 0)"></script>
+  <script type="module" src="app.js?v=11.90" onerror="window.onerror('Failed to load application script module. Please verify that the local web server is running and refresh.', this.src, 0, 0)"></script>
   <!-- Global Star Tooltip (Fixed to Viewport to prevent clipping) -->
   <div id="global-star-tooltip" class="global-star-tooltip hidden"></div>
 

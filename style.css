@@ -8231,44 +8231,109 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
 #admin-modal .adm-danger-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 0 12px 12px;
-}
-
-#admin-modal .adm-danger-body .adm-card--danger {
+  margin: 0 12px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
   background: var(--adm-surface);
 }
 
-#admin-modal .adm-delete-child-list {
-  display: flex;
-  flex-direction: column;
+/* One row per action: scope eyebrow + help on the left, a content-width
+   outlined button on the right (UX Rule 2). Solid red is saved for the final
+   confirm / hold, so nothing here shouts until the parent commits. */
+#admin-modal .adm-danger-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
 }
 
-#admin-modal .adm-delete-child-row {
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
+#admin-modal .adm-danger-row + .adm-danger-row {
   border-top: 1px solid var(--adm-line);
 }
 
-#admin-modal .adm-delete-child-name {
-  font-family: 'Quicksand', sans-serif;
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--adm-ink);
+#admin-modal .adm-danger-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+#admin-modal .adm-danger-row .adm-eyebrow {
+  color: var(--adm-danger-ink);
+}
+
+#admin-modal .adm-danger-row-help {
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--adm-ink-2);
+}
+
+#admin-modal .adm-danger-row-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+#admin-modal .adm-danger-row-actions .pixel-btn {
+  width: auto;
+  margin: 0;
+  min-height: 44px;
+  padding: 0 16px;
   white-space: nowrap;
 }
 
-#admin-modal .adm-delete-child-row .pixel-btn {
-  margin: 0;
-  min-width: 96px;
+/* Outlined destructive: red ink + red frame on white, red tint on hover. */
+#admin-modal .adm-danger-details .pixel-btn.adm-quiet-danger {
+  color: var(--adm-danger-ink);
+  border-color: #f87171;
+}
+
+#admin-modal .adm-danger-details .pixel-btn.adm-quiet-danger:not(:disabled):hover,
+#admin-modal .adm-danger-details .pixel-btn.adm-quiet-danger:focus-visible {
+  color: var(--adm-danger-ink);
+  border-color: var(--adm-danger);
+  background: var(--adm-danger-tint);
+}
+
+#admin-modal .adm-danger-select {
   min-height: 44px;
+  min-width: 0;
+  width: 180px;
+  padding: 0 12px;
+  border: 1.5px solid var(--adm-field-line);
+  border-radius: 8px;
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* Phones / narrow panes: help on top, the action(s) full width below. */
+@media (max-width: 640px) {
+  #admin-modal .adm-danger-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  #admin-modal .adm-danger-row-actions {
+    justify-content: stretch;
+  }
+  #admin-modal .adm-danger-row-actions > * {
+    flex: 1 1 0;
+  }
+  /* Child picker: the select takes the room, the button stays content width. */
+  #admin-modal #admin-delete-child-row .adm-danger-select {
+    flex: 1 1 auto;
+    width: auto;
+  }
+  #admin-modal #admin-delete-child-row .pixel-btn {
+    flex: 0 0 auto;
+  }
 }
 
 /* ---- Backup code dialog --------------------------------------------------- */
@@ -8402,6 +8467,21 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
   color: var(--adm-ink-2);
 }
 
+#admin-delete-family-dialog .adm-delete-family-list {
+  margin: 0;
+  padding: 10px 14px 10px 32px;
+  border-radius: 10px;
+  background: var(--adm-danger-tint);
+  border: 1px solid #fecaca;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--adm-ink);
+}
+
 #admin-delete-family-dialog .adm-delete-family-backup {
   display: flex;
   flex-direction: column;
@@ -8463,6 +8543,7 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
   margin: 0;
   min-width: 120px;
   min-height: 44px;
+  flex: 1 1 auto;
 }
 
 #admin-delete-family-dialog .adm-dialog-actions .pixel-btn.adm-tertiary {

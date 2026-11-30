@@ -1298,9 +1298,9 @@ function armDeleteFamilyHold() {
 
 function describeChildrenForDelete() {
   const names = appCallbacks.getFamilyChildNames ? appCallbacks.getFamilyChildNames() : [];
-  if (names.length === 0) return 'every chart';
-  if (names.length === 1) return `${names[0]}'s chart`;
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}'s charts`;
+  if (names.length === 0) return 'Every chart';
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `${names.length === 1 ? '1 chart' : `${names.length} charts`}: ${list}`;
 }
 
 export function openDeleteFamilyDialog() {
@@ -1311,7 +1311,16 @@ export function openDeleteFamilyDialog() {
     adminNotice('Not Signed In', describeAuthError({ code: 'auth/no-current-user' }));
     return;
   }
-  els.desc.textContent = `This permanently deletes the family account ${email}: ${describeChildrenForDelete()}, Pokémon, badges, Vault stars, rewards and the Parent PIN. Every device will be signed out.`;
+  els.desc.textContent = `This permanently deletes ${email} and everything in it. Every device will be signed out.`;
+  const list = document.getElementById('admin-delete-family-list');
+  if (list) {
+    list.innerHTML = '';
+    [describeChildrenForDelete(), 'Pokémon, badges, Vault stars and rewards', 'The Parent PIN and the sign-in account'].forEach(text => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      list.appendChild(li);
+    });
+  }
   els.input.value = '';
   deleteFamilyBusy = false;
   setDeleteFamilyError('');
