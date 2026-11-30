@@ -15,8 +15,11 @@ This document contains a complete, chronological record of user requests, system
 
 ### Known Follow-ups / Nice-to-haves
 
-- [ ] **Parent PIN §7: no unshipped phase remains.** Optional check after deploy: open Admin › 👥 Family on each tablet and look for the green "✓ PIN saved for the whole family" line.
-- [ ] Carried from [Checkpoint 99](checkpoint_99.md): the local Firestore emulator hang (restart, re-seed); Kepler's Caterpie for the lost Nov 15–21 week (give it before the Nov 29 week starts, if not done); verify the 560px "Change the rewards view?" stacking breakpoint on Lyra's tablet in portrait; and everything carried from [Checkpoint 98](checkpoint_98.md) except H6 and N2.
+- [x] **Parent PIN §7: no unshipped phase remains.** The green "✓ PIN saved for the whole family" line shows in Admin › 👥 Family (owner confirmed, 2026-11-30).
+- [x] Kepler's Caterpie for the lost Nov 15–21 week was given (owner confirmed, 2026-11-30).
+- [x] The local Firestore emulator was restarted (owner, 2026-11-30).
+- [x] The 560px "Change the rewards view?" stacking is fixed on Lyra's tablet (owner confirmed, 2026-11-30).
+- [ ] Carried: everything from [Checkpoint 98](checkpoint_98.md) except H6 and N2 (accepted edge cases, by-design overwrites, and H5's missing automated test).
 
 ---
 

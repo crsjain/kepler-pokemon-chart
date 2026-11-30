@@ -169,3 +169,34 @@ The evaluation (`adminPassword` read/write map, options, review panel) was appro
 - **Phase 1:** revert. The doc field it wrote is the source of truth anyway, so leaving it is harmless; Forgot PIN simply disappears.
 - **Phase 2:** revert. The fan-out resumes on the next PIN change; child copies are still in the docs.
 - **Phase 3:** revert. v19 diagnostics force `version` 20 → 19 (harmless; V20 is idempotent and re-runs on re-deploy). Child copies are gone, so the reverted code relies on the doc field (a precondition of this phase), with Forgot PIN as the last resort.
+
+## 8. Family account management (approved 2026-11-30)
+
+Owner request: put account management in the parent Admin panel. Reset email, change password and Forgot PIN? already existed (§3.3–3.4). Two were missing: **sign out of this device**, and **delete the family account and all its data**. Panel review: conversation `a0fadb3d` (`family_account_review.md`).
+
+### 8.1 Decisions
+
+| # | Decision |
+| :--- | :--- |
+| F1 | **Sign out of this device** moves into Admin › 👥 Family › *Family sign-in ✉️* card. It is **removed from the kids' "Who is training today?" picker**. Admin is already behind the Parent PIN, so it needs only a neutral confirm. |
+| F2 | **Delete family account** needs the **Parent PIN** (opening Admin) **+ the family sign-in password + a 5-second hold**. Typing "DELETE" is not needed on top. |
+| F3 | The delete dialog offers **"📤 Copy family backup code first"** (the existing family export): the only way back. |
+| F4 | All three destructive actions live in **one collapsed section at the bottom of Admin › 💾 Data**, labelled so it's obvious it holds deletes: **Reset this child's progress**, **Delete a child** (moved from the Family rows, which keep only Edit Rewards), and **Delete family account**. It starts closed every time Admin opens. |
+
+### 8.2 Design
+
+- **Collapsed section.** A `<details id="admin-danger-details">` with summary *"⚠️ Delete or reset data"* and the subline *"Reset progress, delete a child, or delete the family account"*. It's styled with the danger tokens so it can't be mistaken for an ordinary setting. Inside:
+  1. *This child* card: **Reset This Child's Progress** (unchanged, 2 s hold).
+  2. *Delete a child* card: one row per child with a `.delete-profile-btn` (unchanged confirm, 2 s hold). Deleting the active child still returns to the picker.
+  3. *Whole family* card: **Delete family account** opens `#admin-delete-family-dialog`.
+- **Delete dialog** (stacked over Admin like `#admin-restore-dialog`). It lists what goes (every child by name, Pokémon, badges, Vault, rewards, Parent PIN, the sign-in account), offers the backup copy and has a password field. The hold button stays disabled until a password is typed. Backdrop, Escape and Cancel close it without deleting.
+- **Delete order** (`deleteFamilyAccount` in firebase.js): re-authenticate → `deleteDoc(users/{uid})` → `deleteUser`. The doc goes first because the security rules only let the signed-in owner delete it. If `deleteUser` fails after the doc is gone, the dialog says so and a retry finishes (deleting a missing doc succeeds).
+- **This device after delete:** the pending cloud save is dropped, listener updates are ignored while deleting, `localStorage` is cleared and the page reloads to the sign-in screen.
+- **Other devices** keep their session until the token expires (up to about an hour). Normal saves (`updateDoc` / guarded transactions) and the PIN backfill (`ensureFamilyPasscodeInCloud` returns early on a missing doc) cannot re-create the doc. Only explicit parent actions (Add child, family restore) can.
+- **Offline:** "No internet connection" and nothing changes.
+
+### 8.3 Tests
+
+- **TC151, sign out:** the button is in the Family sign-in card and is disabled when signed out; the picker has no Sign Out; confirm → sign-out called once and Admin closes; Stay signed in does nothing.
+- **TC152, collapsed section and delete:** the section is closed on open and holds Reset, the per-child deletes and Delete family; the Family rows have no Delete; the hold button is disabled until a password is typed; a wrong password shows the error and nothing is deleted; a tap never deletes; a full hold deletes once, then clears local data and reloads; offline is refused; the backup button calls the family export.
+- Existing tests that clicked Sign Out on the picker or Delete on a Family row move to the new locations.
