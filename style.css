@@ -8172,6 +8172,105 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
   padding: 0;
 }
 
+/* Delete or reset data (prd_parent_pin_and_family_signin.md §8 F4): one
+   collapsed section holds every destructive action. The summary wears the
+   danger tint and a red-ink title, so it reads as "deletes live here" while
+   closed; the cards inside keep the existing danger-card look. */
+#admin-modal .adm-danger-details {
+  border: 2px solid #fca5a5;
+  border-radius: 12px;
+  background: var(--adm-danger-tint);
+}
+
+#admin-modal .adm-danger-details > summary {
+  cursor: pointer;
+  list-style: none;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 10px 16px 10px 44px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 10px;
+}
+
+#admin-modal .adm-danger-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+#admin-modal .adm-danger-details > summary::before {
+  content: '▸';
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--adm-danger-ink);
+  font-size: 16px;
+  transition: transform 0.15s ease;
+}
+
+#admin-modal .adm-danger-details[open] > summary::before {
+  transform: translateY(-50%) rotate(90deg);
+}
+
+#admin-modal .adm-danger-summary-title {
+  font-family: 'Fredoka One', cursive;
+  font-size: 1.05rem;
+  color: var(--adm-danger-ink);
+}
+
+#admin-modal .adm-danger-summary-sub {
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--adm-ink-2);
+}
+
+#admin-modal .adm-danger-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 12px 12px;
+}
+
+#admin-modal .adm-danger-body .adm-card--danger {
+  background: var(--adm-surface);
+}
+
+#admin-modal .adm-delete-child-list {
+  display: flex;
+  flex-direction: column;
+}
+
+#admin-modal .adm-delete-child-row {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  border-top: 1px solid var(--adm-line);
+}
+
+#admin-modal .adm-delete-child-name {
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--adm-ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#admin-modal .adm-delete-child-row .pixel-btn {
+  margin: 0;
+  min-width: 96px;
+  min-height: 44px;
+}
+
 /* ---- Backup code dialog --------------------------------------------------- */
 #admin-restore-dialog .adm-dialog {
   max-width: 520px;
@@ -8251,6 +8350,131 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
 #admin-restore-dialog .adm-dialog-actions .pixel-btn {
   margin: 0;
   min-width: 120px;
+}
+
+/* ---- Delete family account dialog (§8): same shell as the backup dialog,
+   one layer below it so "Copy family backup code first" can stack on top. */
+#admin-delete-family-dialog {
+  --adm-ink: #1e293b;
+  --adm-ink-2: #475569;
+  --adm-line: #e2e8f0;
+  --adm-surface: #ffffff;
+  --adm-primary: #2a71d0;
+  --adm-field-line: #7d8ca3;
+  --adm-danger: #dc2626;
+  --adm-danger-ink: #991b1b;
+  --adm-danger-tint: #fef2f2;
+  --adm-focus: #1d4f90;
+  z-index: 185000;
+}
+
+#admin-delete-family-dialog :is(button, input):focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 2px;
+}
+
+#admin-delete-family-dialog .adm-dialog {
+  max-width: 520px;
+  width: 92%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-radius: 12px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+#admin-delete-family-dialog h2 {
+  margin: 0;
+  font-family: 'Fredoka One', cursive;
+  font-size: 1.25rem;
+  color: var(--adm-danger-ink);
+}
+
+#admin-delete-family-dialog .adm-dialog-desc,
+#admin-delete-family-dialog .admin-option-hint {
+  margin: 0;
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--adm-ink-2);
+}
+
+#admin-delete-family-dialog .adm-delete-family-backup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #eff6ff;
+}
+
+#admin-delete-family-dialog .adm-delete-family-backup .pixel-btn {
+  margin: 0;
+  background: #e3edfb;
+  color: #1d4f90;
+  border: 2px solid #2a71d0;
+}
+
+#admin-delete-family-dialog .adm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#admin-delete-family-dialog .adm-field-label {
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--adm-ink);
+}
+
+#admin-delete-family-dialog .pixel-input {
+  width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--adm-field-line);
+  border-radius: 8px;
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  font-size: 16px;
+}
+
+#admin-delete-family-dialog .adm-inline-error {
+  margin: 0;
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--adm-danger-ink);
+}
+
+#admin-delete-family-dialog .adm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+#admin-delete-family-dialog .adm-dialog-actions .pixel-btn {
+  margin: 0;
+  min-width: 120px;
+  min-height: 44px;
+}
+
+#admin-delete-family-dialog .adm-dialog-actions .pixel-btn.adm-tertiary {
+  background: #ffffff;
+  color: var(--adm-ink);
+  border: 2px solid #cbd5e1;
+}
+
+#admin-delete-family-dialog .adm-dialog-actions .pixel-btn.adm-danger {
+  background: var(--adm-danger);
+  color: #ffffff;
+  border: 2px solid #991b1b;
 }
 
 /* ---- Toast: non-modal, no backdrop, bottom-centre above the safe area ----- */
@@ -8716,7 +8940,7 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
 /* Hold-to-confirm (Rule 6, Q12): a linear fill runs across the destructive
    button from the first frame of the press; releasing early snaps it back.
    The JS timer owns completion; the CSS fill is 2s to match. */
-#confirm-modal .adm-hold-btn {
+:is(#confirm-modal, #admin-delete-family-dialog) .adm-hold-btn {
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -8726,7 +8950,7 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
   -webkit-touch-callout: none;
 }
 
-#confirm-modal .adm-hold-btn::before {
+:is(#confirm-modal, #admin-delete-family-dialog) .adm-hold-btn::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -8737,11 +8961,15 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
   pointer-events: none;
 }
 
-#confirm-modal .adm-hold-btn.is-holding::before {
+:is(#confirm-modal, #admin-delete-family-dialog) .adm-hold-btn.is-holding::before {
   animation: adm-hold-fill 2s linear forwards;
 }
 
-#confirm-modal .adm-hold-btn.is-held::before {
+#admin-delete-family-dialog .adm-hold-btn.is-holding::before {
+  animation-duration: 5s;
+}
+
+:is(#confirm-modal, #admin-delete-family-dialog) .adm-hold-btn.is-held::before {
   transform: scaleX(1);
 }
 
@@ -8751,7 +8979,7 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #confirm-modal .adm-hold-btn.is-holding::before {
+  :is(#confirm-modal, #admin-delete-family-dialog) .adm-hold-btn.is-holding::before {
     animation-timing-function: steps(4, end);
   }
 }

@@ -2141,7 +2141,9 @@ async function runSuite() {
         });
         
         // Sim click delete for profile_1
-        const deleteBtn = items[0].querySelector('.delete-profile-btn');
+        // Delete child lives in Admin › Data › "Delete or reset data" (§8 F4), not on the row.
+        assert(!items[0].querySelector('.delete-profile-btn'), "Family rows no longer carry a Delete button");
+        const deleteBtn = document.querySelector('#admin-delete-children-list .delete-profile-btn[data-id="profile_1"]');
         assert(deleteBtn, "Delete button should exist for Test Child 1");
         deleteBtn.click();
         
@@ -8355,10 +8357,14 @@ async function runSuite() {
         // Phase 3: profile-row icon buttons meet the 42px touch-target minimum.
         document.querySelector('.admin-nav-btn[data-admin-section="children"]').click();
         adminModal.querySelector('.modal-content').getAnimations().forEach(a => a.finish());
-        for (const sel of ['.edit-rewards-btn', '.delete-profile-btn']) {
+        const tapTarget = (sel) => {
           const r = document.querySelector(`${sel}[data-id="${kidId}"]`).getBoundingClientRect();
           assert(Math.round(r.width) >= 42 && Math.round(r.height) >= 42, `${sel} must be at least 42x42, got ${r.width}x${r.height}`);
-        }
+        };
+        tapTarget('.edit-rewards-btn');
+        document.querySelector('.admin-nav-btn[data-admin-section="data"]').click();
+        document.getElementById('admin-danger-details').open = true;
+        tapTarget('.delete-profile-btn');
         document.querySelector(`.delete-profile-btn[data-id="${kidId}"]`).click();
         await sleep(50);
         assert(confirmModal.querySelector('.schedule-hero-card.danger') !== null, "Delete confirm should use the .danger hero card");
@@ -8829,7 +8835,8 @@ async function runSuite() {
         const settingsPrimaries = [...document.querySelectorAll('#admin-pane-today .adm-primary')];
         assert(settingsPrimaries.length === 1 && settingsPrimaries[0].id === 'exceptions-btn', "Set Exceptions must be the sole primary on Settings");
         assert(document.querySelector('#admin-pane-today button, #admin-pane-today select, #admin-pane-today input').id === 'exceptions-btn', "Set Exceptions must stay first in the Settings tab order");
-        assert(adminModal.querySelectorAll('.adm-danger').length === 1 && document.getElementById('admin-wipe-btn').closest('.danger-zone-section'), "Red appears only in the danger card");
+        const redBtns = [...adminModal.querySelectorAll('.adm-danger')];
+        assert(redBtns.length === 2 && redBtns.every(b => b.closest('#admin-danger-details .danger-zone-section')), "Red appears only in the danger cards inside Delete or reset data");
         const lockToggle = document.getElementById('admin-lock-past-days-toggle');
         assert(lockToggle.type === 'checkbox' && lockToggle.closest('label.switch'), "Past-day control is the same checkbox inside a .switch");
         assert(getComputedStyle(document.querySelector('#admin-pane-tasks .admin-tasks-actions')).position === 'sticky', "Activities Save bar must be sticky");
@@ -9006,7 +9013,7 @@ async function runSuite() {
         assert(childEyebrows.length >= 3 && childEyebrows.every(el => el.textContent === 'This child · Nova'), "Per-child cards carry a 'This child · Nova' eyebrow");
         const eyebrowTexts = [...adminModal.querySelectorAll('#admin-pane-data .adm-eyebrow')].map(el => el.textContent);
         assert(eyebrowTexts.includes('Whole family') && eyebrowTexts.includes('This device'), `Data cards label their scope; got ${eyebrowTexts.join(' | ')}`);
-        assert(document.querySelectorAll('#admin-pane-data .adm-card').length === 4 && document.getElementById('admin-wipe-btn').closest('.adm-card--danger'), "Data has 4 cards; Reset sits in the danger card");
+        assert(document.querySelectorAll('#admin-pane-data .adm-card').length === 6 && document.getElementById('admin-wipe-btn').closest('#admin-danger-details .adm-card--danger'), "Data has 6 cards; Reset sits in a danger card inside Delete or reset data");
         assert(document.getElementById('admin-force-update-btn').textContent.includes('Reload latest version'), "Force App Update is relabelled 'Reload latest version'");
         assert(document.getElementById('toggle-debug-sidebar').closest('details.adm-advanced'), "Debug sidebar lives under Advanced");
         assert([...document.querySelectorAll('#admin-pane-data .admin-option-hint')].some(el => el.textContent.includes('Includes the Parent PIN')), "Family backup warns that it includes the PIN");
@@ -10513,23 +10520,8 @@ async function runSuite() {
           document.getElementById('add-profile-cancel-btn').click();
           await sleep(20);
 
-          // 4. Sign Out Family is behind the PIN; Cancel never reaches the sign-out confirm.
-          const logoutBtn = document.getElementById('logout-family-btn');
-          logoutBtn.click();
-          await sleep(30);
-          assert(isOpen(passwordModal) && document.getElementById('password-prompt-desc').textContent.includes('sign this device out'), "Sign Out Family asks for the Parent PIN");
-          cancelBtn.click();
-          await sleep(20);
-          assert(!isOpen(passwordModal) && !isOpen(confirmModal), "Cancel closes the prompt without a sign-out confirm");
-          logoutBtn.click();
-          await sleep(30);
-          enter('0000');
-          assert(isOpen(passwordModal) && !isOpen(confirmModal), "A wrong PIN never reaches the sign-out confirm");
-          enter('9876');
-          await sleep(30);
-          assert(isOpen(confirmModal) && document.getElementById('confirm-title').textContent.includes('Sign Out'), "Correct PIN shows the existing Sign Out? confirm");
-          document.getElementById('confirm-no-btn').click(); // Stay Signed In
-          await sleep(20);
+          // 4. Sign out moved to Admin › Family (§8 F1): the kids' picker has no Sign Out.
+          assert(!document.getElementById('logout-family-btn') && !picker.querySelector('.danger'), "The picker has no Sign Out Family button");
           picker.classList.add('hidden');
 
           // 5. A child added from Admin inherits the family PIN, not the template's 'zxcv' (D1).
@@ -14588,6 +14580,210 @@ async function runSuite() {
           clear();
         } finally {
           clear();
+          helpers.resetState();
+          await sleep(30);
+        }
+      }
+
+      // 151. Sign out of this device lives in Admin › Family (prd_parent_pin_and_family_signin.md §8 F1).
+      if (__shouldRun('151')) {
+        console.log("Running Test Case 151: Sign out of this device in Admin › Family...");
+        const helpers = window.__test_helpers__;
+        const isOpen = el => !el.classList.contains('hidden');
+        const adminModal = document.getElementById('admin-modal');
+        const confirmModal = document.getElementById('confirm-modal');
+        const passwordModal = document.getElementById('password-modal');
+        const signOutBtn = document.getElementById('admin-signout-btn');
+        const openFamily = async () => {
+          document.getElementById('admin-btn').click();
+          await sleep(30);
+          document.getElementById('password-input').value = 'zxcv';
+          document.getElementById('password-submit-btn').click();
+          await sleep(30);
+          document.getElementById('admin-tab-children').click();
+        };
+        const signOuts = [];
+        try {
+          helpers.setFamilyPasscode(null);
+          // 1. The kids' picker no longer has a Sign Out button.
+          assert(!document.getElementById('logout-family-btn'), "Sign Out Family is gone from the profile picker");
+          // 2. Not signed in: the button is there but disabled.
+          helpers.setFamilyAuthMock({ email: null, signOut: async () => { signOuts.push('x'); } });
+          await openFamily();
+          assert(isOpen(adminModal) && signOutBtn.closest('#admin-signin-card'), "Sign out sits in the Family sign-in card");
+          assert(signOutBtn.classList.contains('adm-secondary') && signOutBtn.textContent === 'Sign out of this device', "Tonal-blue secondary labelled 'Sign out of this device'");
+          assert(signOutBtn.disabled, "Disabled when this device isn't signed in");
+          document.getElementById('close-admin-modal-btn').click();
+          await sleep(30);
+          // 3. Signed in: Stay signed in does nothing; Sign out closes Admin and signs out once.
+          helpers.setFamilyAuthMock({ email: 'family@example.com', signOut: async () => { signOuts.push('x'); } });
+          await openFamily();
+          assert(!signOutBtn.disabled, "Enabled when signed in");
+          signOutBtn.click();
+          await sleep(30);
+          assert(isOpen(confirmModal) && confirmModal.getAttribute('data-surface') === 'admin', "A neutral admin confirm opens (no PIN: Admin already asked)");
+          assert(!isOpen(passwordModal), "No second PIN prompt");
+          assert(document.getElementById('confirm-title').textContent.includes('Sign out of this device'), "Confirm names the action");
+          document.getElementById('confirm-no-btn').click();
+          await sleep(30);
+          assert(signOuts.length === 0 && isOpen(adminModal), "Stay signed in keeps Admin open and signs nothing out");
+          signOutBtn.click();
+          await sleep(30);
+          document.getElementById('confirm-yes-btn').click();
+          await sleep(60);
+          assert(signOuts.length === 1, `Sign out runs exactly once (got ${signOuts.length})`);
+          assert(!isOpen(adminModal), "Admin closes on sign out");
+        } finally {
+          helpers.setFamilyAuthMock(null);
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+          [confirmModal, adminModal, passwordModal].forEach(el => el.classList.add('hidden'));
+          helpers.resetState();
+          await sleep(30);
+        }
+      }
+
+      // 152. Delete or reset data: one collapsed section in Admin › Data with Reset
+      //      progress, Delete a child and Delete family account (§8 F2–F4).
+      if (__shouldRun('152')) {
+        console.log("Running Test Case 152: Delete or reset data section and Delete family account...");
+        const helpers = window.__test_helpers__;
+        const isOpen = el => !el.classList.contains('hidden');
+        const adminModal = document.getElementById('admin-modal');
+        const confirmModal = document.getElementById('confirm-modal');
+        const passwordModal = document.getElementById('password-modal');
+        const dialog = document.getElementById('admin-delete-family-dialog');
+        const details = document.getElementById('admin-danger-details');
+        const pw = document.getElementById('admin-delete-family-password');
+        const holdBtn = document.getElementById('admin-delete-family-confirm-btn');
+        const errEl = document.getElementById('admin-delete-family-error');
+        const savedProfiles = helpers.getProfilesList();
+        const savedActive = helpers.getActiveProfileId();
+        const typePw = (v) => { pw.value = v; pw.dispatchEvent(new Event('input', { bubbles: true })); };
+        const press = () => {
+          holdBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        };
+        const openData = async () => {
+          document.getElementById('admin-btn').click();
+          await sleep(30);
+          document.getElementById('password-input').value = 'zxcv';
+          document.getElementById('password-submit-btn').click();
+          await sleep(30);
+          document.getElementById('admin-tab-data').click();
+        };
+        const calls = { del: [], clear: 0, reload: 0, export: 0 };
+        let deleteImpl = async (p) => { calls.del.push(p); };
+        try {
+          helpers.setFamilyPasscode(null);
+          helpers.setProfilesList([
+            { id: 'k_kepler', name: 'Kepler', avatarId: '25' },
+            { id: 'k_lyra', name: 'Lyra', avatarId: '25' }
+          ]);
+          helpers.setActiveProfileId('k_kepler');
+          helpers.setFamilyAuthMock({
+            email: 'family@example.com',
+            deleteAccount: (p) => deleteImpl(p),
+            clearLocal: () => { calls.clear++; }
+          });
+          helpers.setReloadMock(() => { calls.reload++; });
+          helpers.setExportCloudDataMock(async () => { calls.export++; return { profiles: {} }; });
+          await openData();
+
+          // 1. The section starts closed, says it holds deletes, and holds all three actions.
+          assert(details && details.tagName === 'DETAILS' && !details.open, "Delete or reset data starts collapsed");
+          const summary = details.querySelector('summary');
+          assert(summary.textContent.includes('Delete or reset data') && summary.textContent.includes('delete the family account'), `Summary says what's inside (got "${summary.textContent.trim()}")`);
+          assert(getComputedStyle(details).backgroundColor === 'rgb(254, 242, 242)', `Closed section wears the danger tint (got ${getComputedStyle(details).backgroundColor})`);
+          const r = summary.getBoundingClientRect();
+          assert(r.height >= 48, `Summary is a big tap target (got ${r.height})`);
+          assert(details.contains(document.getElementById('admin-wipe-btn')), "Reset This Child's Progress is inside");
+          assert(details.contains(document.getElementById('admin-delete-family-btn')), "Delete family account is inside");
+          const delRows = details.querySelectorAll('#admin-delete-children-list .delete-profile-btn');
+          assert(delRows.length === 2 && delRows[1].dataset.name === 'Lyra', "One Delete per child, inside the section");
+          assert(!document.querySelector('#admin-profiles-list .delete-profile-btn'), "Family rows no longer carry Delete");
+          details.open = true;
+          document.getElementById('close-admin-modal-btn').click();
+          await sleep(30);
+          await openData();
+          assert(!details.open, "The section closes again every time Admin opens");
+          details.open = true;
+          assert(!adminModal.querySelectorAll('[style]').length, "Zero inline styles in Admin (Rule 8)");
+
+          // 2. Delete family dialog: what goes, backup first, password gate.
+          document.getElementById('admin-delete-family-btn').click();
+          await sleep(20);
+          assert(isOpen(dialog), "Delete family account opens its dialog");
+          const desc = document.getElementById('admin-delete-family-desc').textContent;
+          assert(desc.includes('family@example.com') && desc.includes('Kepler and Lyra') && desc.includes('Parent PIN'), `Dialog names the account, the children and the PIN (got "${desc}")`);
+          assert(document.activeElement === pw, "Focus goes to the password field");
+          assert(holdBtn.disabled, "Hold button is disabled until a password is typed");
+          typePw('secret1');
+          assert(!holdBtn.disabled && holdBtn.classList.contains('adm-hold-btn'), "Typing a password arms the hold");
+          document.getElementById('admin-delete-family-backup-btn').click();
+          await sleep(30);
+          assert(calls.export === 1, "Copy family backup code first runs the family export");
+          // Headless has no clipboard, so the code may open in the copy dialog
+          // stacked above this one; Done returns to the delete dialog.
+          if (isOpen(document.getElementById('admin-restore-dialog'))) document.getElementById('admin-restore-submit-btn').click();
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+          assert(isOpen(dialog), "The delete dialog is still open after the backup copy");
+
+          // 3. The hold is 5 s (CSS fill matches) and a tap never deletes.
+          holdBtn.classList.add('is-holding');
+          assert(getComputedStyle(holdBtn, '::before').animationDuration === '5s', `Fill runs 5 s (got ${getComputedStyle(holdBtn, '::before').animationDuration})`);
+          holdBtn.classList.remove('is-holding');
+          holdBtn.click();
+          await sleep(20);
+          assert(calls.del.length === 0 && isOpen(errEl) && errEl.textContent.includes('hold'), "A tap shows the hold hint and deletes nothing");
+
+          // 4. Escape closes only the dialog; nothing deleted.
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          await sleep(20);
+          assert(!isOpen(dialog) && isOpen(adminModal) && calls.del.length === 0, "Escape closes the dialog, Admin stays, nothing deleted");
+
+          // 5. Offline: refused, nothing deleted.
+          document.getElementById('admin-delete-family-btn').click();
+          typePw('secret1');
+          helpers.setOfflineMock(true);
+          press();
+          await sleep(40);
+          assert(calls.del.length === 0 && errEl.textContent.includes('No internet'), `Offline is refused (got "${errEl.textContent}")`);
+          helpers.setOfflineMock(null);
+
+          // 6. Wrong password: error, field cleared, nothing cleared or reloaded.
+          deleteImpl = async () => { const e = new Error('x'); e.code = 'auth/invalid-credential'; e.stage = 'reauth'; throw e; };
+          typePw('wrong');
+          press();
+          await sleep(40);
+          assert(errEl.textContent === "That family password isn't right." && pw.value === '' && holdBtn.disabled, "Wrong password: friendly error, field cleared, hold disarmed until retyped");
+          assert(calls.clear === 0 && calls.reload === 0 && isOpen(dialog), "Wrong password changes nothing");
+
+          // 7. Data deleted but the sign-in account wasn't: tell the parent to hold again.
+          deleteImpl = async () => { const e = new Error('x'); e.code = 'auth/internal-error'; e.stage = 'account'; throw e; };
+          typePw('secret1');
+          press();
+          await sleep(40);
+          assert(errEl.textContent.includes('Hold again to finish') && pw.value === 'secret1', "Partial delete keeps the password and asks to hold again");
+
+          // 8. Success: deleted once with the password; snapshots of the vanishing
+          //    doc are ignored; local data cleared; page reloads to sign-in.
+          deleteImpl = async (p) => {
+            calls.del.push(p);
+            helpers.triggerProfilesUpdate([], { adminPassword: null });
+          };
+          press();
+          await sleep(60);
+          assert(calls.del.length === 1 && calls.del[0] === 'secret1', `Deleted once with the typed password (got ${JSON.stringify(calls.del)})`);
+          assert(helpers.getProfilesList().length === 2, "The empty snapshot during deletion is ignored (no empty picker)");
+          assert(calls.clear === 1 && calls.reload === 1, `Local data cleared and page reloaded once (clear=${calls.clear}, reload=${calls.reload})`);
+        } finally {
+          helpers.setFamilyAuthMock(null);
+          helpers.setOfflineMock(null);
+          helpers.setReloadMock(null);
+          helpers.setExportCloudDataMock(null);
+          helpers.setProfilesList(savedProfiles);
+          helpers.setActiveProfileId(savedActive);
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+          [confirmModal, adminModal, passwordModal, dialog, document.getElementById('admin-restore-dialog')].forEach(el => el.classList.add('hidden'));
           helpers.resetState();
           await sleep(30);
         }

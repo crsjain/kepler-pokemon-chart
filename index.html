@@ -8,27 +8,27 @@
   <meta name="theme-color" content="#2a71d0">
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="icon" href="icon.png" type="image/png">
-  <link rel="stylesheet" href="style.css?v=11.88">
+  <link rel="stylesheet" href="style.css?v=11.89">
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Fredoka+One&family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
   <script type="importmap">
   {
     "imports": {
-      "./app.js": "./app.js?v=11.88",
-      "./state.js": "./state.js?v=11.88",
-      "./firebase.js": "./firebase.js?v=11.88",
-      "./migrations.js": "./migrations.js?v=11.88",
-      "./vault.js": "./vault.js?v=11.88",
-      "./badges.js": "./badges.js?v=11.88",
-      "./shop.js": "./shop.js?v=11.88",
-      "./guide.js": "./guide.js?v=11.88",
-      "./pokemon_data.js": "./pokemon_data.js?v=11.88",
-      "./date_utils.js": "./date_utils.js?v=11.88",
-      "./admin.js": "./admin.js?v=11.88",
-      "./rewards_admin.js": "./rewards_admin.js?v=11.88",
-      "./audio.js": "./audio.js?v=11.88",
-      "./modal_backdrop.js": "./modal_backdrop.js?v=11.88",
-      "./sparkles.js": "./sparkles.js?v=11.88",
-      "./emoji_data.js": "./emoji_data.js?v=11.88"
+      "./app.js": "./app.js?v=11.89",
+      "./state.js": "./state.js?v=11.89",
+      "./firebase.js": "./firebase.js?v=11.89",
+      "./migrations.js": "./migrations.js?v=11.89",
+      "./vault.js": "./vault.js?v=11.89",
+      "./badges.js": "./badges.js?v=11.89",
+      "./shop.js": "./shop.js?v=11.89",
+      "./guide.js": "./guide.js?v=11.89",
+      "./pokemon_data.js": "./pokemon_data.js?v=11.89",
+      "./date_utils.js": "./date_utils.js?v=11.89",
+      "./admin.js": "./admin.js?v=11.89",
+      "./rewards_admin.js": "./rewards_admin.js?v=11.89",
+      "./audio.js": "./audio.js?v=11.89",
+      "./modal_backdrop.js": "./modal_backdrop.js?v=11.89",
+      "./sparkles.js": "./sparkles.js?v=11.89",
+      "./emoji_data.js": "./emoji_data.js?v=11.89"
     }
   }
   </script>
@@ -1096,6 +1096,7 @@
               <div class="adm-btn-row">
                 <button type="button" id="admin-send-reset-btn" class="pixel-btn adm-secondary">Send reset email</button>
                 <button type="button" id="admin-change-signin-btn" class="pixel-btn adm-secondary" aria-expanded="false" aria-controls="admin-change-signin-form">Change password</button>
+                <button type="button" id="admin-signout-btn" class="pixel-btn adm-secondary">Sign out of this device</button>
               </div>
               <div id="admin-change-signin-form" class="adm-signin-form hidden">
                 <div class="admin-option-hint">Changing it signs out every other device (like the kids' tablets). Sign them back in with the new password.</div>
@@ -1162,17 +1163,62 @@
               </details>
             </div>
             <hr class="admin-danger-divider">
-            <div class="danger-zone-section adm-card adm-card--danger">
-              <span class="adm-eyebrow" data-admin-scope-eyebrow="child">This child</span>
-              <h4>⚠️ Danger Zone</h4>
-              <button id="admin-wipe-btn" class="pixel-btn adm-danger">Reset This Child's Progress</button>
-              <div class="admin-option-hint danger-zone-hint">Activities, rewards, and settings are kept. Other children are not affected.</div>
-            </div>
+            <!-- Delete or reset data (prd_parent_pin_and_family_signin.md §8 F4): closed
+                 every time Admin opens, so the destructive actions take an extra tap. -->
+            <details id="admin-danger-details" class="adm-danger-details">
+              <summary>
+                <span class="adm-danger-summary-title">⚠️ Delete or reset data</span>
+                <span class="adm-danger-summary-sub">Reset progress, delete a child, or delete the family account</span>
+              </summary>
+              <div class="adm-danger-body">
+                <div class="danger-zone-section adm-card adm-card--danger">
+                  <span class="adm-eyebrow" data-admin-scope-eyebrow="child">This child</span>
+                  <h4>Reset progress</h4>
+                  <button id="admin-wipe-btn" class="pixel-btn adm-danger">Reset This Child's Progress</button>
+                  <div class="admin-option-hint danger-zone-hint">Activities, rewards, and settings are kept. Other children are not affected.</div>
+                </div>
+                <div id="admin-delete-child-card" class="danger-zone-section adm-card adm-card--danger">
+                  <span class="adm-eyebrow">One child</span>
+                  <h4>Delete a child</h4>
+                  <div class="admin-option-hint danger-zone-hint">Removes the child and all their progress. Other children are not affected.</div>
+                  <div id="admin-delete-children-list" class="adm-delete-child-list"></div>
+                </div>
+                <div id="admin-delete-family-card" class="danger-zone-section adm-card adm-card--danger">
+                  <span class="adm-eyebrow">Whole family</span>
+                  <h4>Delete family account</h4>
+                  <div class="admin-option-hint danger-zone-hint">Deletes every child's chart, the Parent PIN and the family sign-in account. Every device is signed out.</div>
+                  <button type="button" id="admin-delete-family-btn" class="pixel-btn adm-danger">Delete family account</button>
+                </div>
+              </div>
+            </details>
           </div>
         </section>
 
         <div class="admin-modal-footer">
           <button id="close-admin-modal-btn" class="pixel-btn adm-secondary">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete family account (admin.js openDeleteFamilyDialog; prd_parent_pin_and_family_signin.md §8).
+         Placed before the backup dialog so "Copy family backup code" can stack above it. -->
+    <div id="admin-delete-family-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="admin-delete-family-title" aria-describedby="admin-delete-family-desc">
+      <div class="modal-content adm-dialog adm-delete-family-dialog">
+        <h2 id="admin-delete-family-title">Delete family account?</h2>
+        <p id="admin-delete-family-desc" class="adm-dialog-desc"></p>
+        <div class="adm-delete-family-backup">
+          <button type="button" id="admin-delete-family-backup-btn" class="pixel-btn adm-secondary">📤 Copy family backup code first</button>
+          <p class="admin-option-hint">To restore later, sign in to a new account and paste it into Family backup › Restore from code.</p>
+        </div>
+        <div class="adm-field">
+          <label for="admin-delete-family-password" class="adm-field-label">Family sign-in password</label>
+          <input type="password" id="admin-delete-family-password" class="pixel-input" autocomplete="current-password" aria-describedby="admin-delete-family-error admin-delete-family-hint">
+        </div>
+        <p id="admin-delete-family-error" class="adm-inline-error hidden" role="alert"></p>
+        <p id="admin-delete-family-hint" class="admin-option-hint adm-delete-family-hint">Press and hold for 5 seconds. This cannot be undone.</p>
+        <div class="adm-dialog-actions">
+          <button type="button" id="admin-delete-family-cancel-btn" class="pixel-btn adm-tertiary">Cancel</button>
+          <button type="button" id="admin-delete-family-confirm-btn" class="pixel-btn adm-danger" disabled>Hold to delete everything</button>
         </div>
       </div>
     </div>
@@ -1245,7 +1291,6 @@
         </div>
         <div class="profile-select-actions">
           <button id="add-profile-open-btn" class="pixel-btn info small">+ Add Child</button>
-          <button id="logout-family-btn" class="pixel-btn danger small">Sign Out Family</button>
         </div>
       </div>
     </div>
@@ -1344,7 +1389,7 @@
   </div>
 
   <script src="particles.js?v=10.8"></script>
-  <script type="module" src="app.js?v=11.88" onerror="window.onerror('Failed to load application script module. Please verify that the local web server is running and refresh.', this.src, 0, 0)"></script>
+  <script type="module" src="app.js?v=11.89" onerror="window.onerror('Failed to load application script module. Please verify that the local web server is running and refresh.', this.src, 0, 0)"></script>
   <!-- Global Star Tooltip (Fixed to Viewport to prevent clipping) -->
   <div id="global-star-tooltip" class="global-star-tooltip hidden"></div>
 

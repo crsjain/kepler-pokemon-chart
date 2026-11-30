@@ -56,13 +56,21 @@ import {
   reauthenticateFamily,
   ensureFamilyPasscodeInCloud,
   fetchProfileFromServer,
-  saveProfileStateIfUnchanged
+  saveProfileStateIfUnchanged,
+  deleteFamilyAccount
 } from './firebase.js';
 // Family sign-in calls, swappable in tests (setFamilyAuthMock).
 let sendFamilyPasswordResetFn = (email) => sendFamilyPasswordReset(email);
 let changeFamilyPasswordFn = (currentPassword, newPassword) => changeFamilyPassword(currentPassword, newPassword);
 let getFamilyEmailFn = () => getFamilyEmail();
 let reauthenticateFamilyFn = (password) => reauthenticateFamily(password);
+// Sign out / delete the family account (prd_parent_pin_and_family_signin.md §8).
+let logoutFamilyFn = () => logoutFamily();
+let deleteFamilyAccountFn = (password) => deleteFamilyAccount(password);
+let clearLocalDataFn = () => localStorage.clear();
+// While the family account is being deleted, snapshots of the vanishing doc and
+// pending saves are ignored, so this device never shows an empty picker or writes.
+let familyDeletionInProgress = false;
 // Parent PIN backfill (prd_parent_pin_and_family_signin.md §7, Phase 1).
 // Cloud writes are off in test mode; tests swap this via setEnsureFamilyPasscodeMock.
 let ensureFamilyPasscodeFn = (value) => location.search.includes('runTests=true')
@@ -908,7 +916,6 @@ const loginError = document.getElementById('login-error');
 const profileSelectModal = document.getElementById('profile-select-modal');
 const profilesGrid = document.getElementById('profiles-grid');
 const addProfileOpenBtn = document.getElementById('add-profile-open-btn');
-const logoutFamilyBtn = document.getElementById('logout-family-btn');
 const switchProfileBtn = document.getElementById('switch-profile-btn');
 
 const addProfileModal = document.getElementById('add-profile-modal');
@@ -947,6 +954,7 @@ function backfillFamilyPasscode(profiles) {
 }
 
 function handleProfilesUpdate(profiles, familyMeta) {
+  if (familyDeletionInProgress) return;
   console.log("Received profiles list from Firestore! Count:", profiles.length);
   // The family doc carries the Parent PIN; push it before anything (picker,
   // Admin, approvals) can prompt for it.
@@ -1414,38 +1422,6 @@ function initFirebaseUI() {
     );
   });
 
-  // Logout Family Action
-  // Sign Out Family is behind the Parent PIN: the picker is reachable by kids
-  // (Switch Trainer), and signing a tablet out forces the long family password.
-  if (logoutFamilyBtn) {
-    logoutFamilyBtn.addEventListener('click', () => {
-      promptParentPassword(() => confirmSignOutFamily(), 'Enter the Parent PIN to sign this device out.');
-    });
-  }
-
-  function confirmSignOutFamily() {
-    const logoutHtml = `
-      <div class="confirm-detail">
-        <div class="schedule-hero-card">
-          <div class="schedule-hero-label">🚪 SIGN OUT</div>
-          <div class="schedule-hero-main">Sign Out of Family</div>
-          <div class="schedule-hero-sub">Are you sure you want to sign out of this family account?</div>
-        </div>
-      </div>
-    `;
-    showCustomConfirm(
-      "Sign Out? 🚪",
-      logoutHtml,
-      async () => {
-        await logoutFamily();
-      },
-      null,
-      "Sign Out",
-      "Stay Signed In",
-      "pixel-btn danger",
-      "pixel-btn greyed-out"
-    );
-  }
 }
 
 /**
@@ -1487,6 +1463,7 @@ function renderProfilesGrid() {
 
 function renderAdminProfilesList() {
   refreshAdminScopeChip();
+  renderAdminDeleteChildList();
   const container = document.getElementById('admin-profiles-list');
   if (!container) return;
   
@@ -1519,12 +1496,6 @@ function renderAdminProfilesList() {
           </svg>
           <span>Edit Rewards</span>
         </button>
-        <button class="pixel-btn adm-quiet-danger adm-text-btn delete-profile-btn" data-id="${profile.id}" data-name="${profile.name}" aria-label="Delete ${profile.name}">
-          <svg class="admin-btn-icon" viewBox="0 0 448 512" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-            <path d="M135.2 17.7C140.6 6.8 151.7 0 163.8 0H284.2C296.3 0 307.4 6.8 312.8 17.7L320 32H384C401.7 32 416 46.3 416 64C416 81.7 401.7 96 384 96H64C46.3 96 32 81.7 32 64C32 46.3 46.3 32 64 32H128L135.2 17.7zM32 128H416V448C416 483.3 387.3 512 352 512H96C60.7 512 32 483.3 32 448V128zM96 176C96 162.7 85.3 152 72 152C58.7 152 48 162.7 48 176V408C48 421.3 58.7 432 72 432C85.3 432 96 421.3 96 408V176z"/>
-          </svg>
-          <span>Delete</span>
-        </button>
       </div>
     `;
     
@@ -1541,67 +1512,97 @@ function renderAdminProfilesList() {
       }
     });
 
-    const deleteBtn = item.querySelector('.delete-profile-btn');
-    deleteBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const name = deleteBtn.getAttribute('data-name');
-      const id = deleteBtn.getAttribute('data-id');
-      
-      const deleteConfirmHtml = `
-        <div class="confirm-detail">
-          <div class="schedule-hero-card danger">
-            <div class="schedule-hero-label">🗑️ DELETE PROFILE</div>
-            <div class="schedule-hero-main">${name}</div>
-          </div>
-          <div class="transition-warning-callout danger">
-            <div class="transition-callout-title">⚠️ Permanent Action</div>
-            <div class="transition-callout-desc">This will erase all levels, partner Pokémon, badges, and weekly progress for this profile. This action cannot be undone.</div>
-          </div>
-        </div>
-      `;
-      showCustomConfirm(
-        "Delete Profile ⚠️",
-        deleteConfirmHtml,
-        async () => {
-          try {
-            deleteBtn.disabled = true;
-            deleteBtn.textContent = "Deleting...";
-            
-            await deleteChildProfileFn(id);
-            showCustomNotification("Deleted 🗑️", `Profile ${name} was successfully deleted.`);
-            
-            if (id === activeProfileId) {
-              activeProfileId = null;
-              localStorage.removeItem('last_active_profile_id');
-              if (adminModal) adminModal.classList.add('hidden');
-              
-              const appContainer = document.querySelector('.app-container');
-              if (appContainer) {
-                appContainer.style.filter = 'blur(10px)';
-                appContainer.style.pointerEvents = 'none';
-              }
-              if (profileSelectModal) {
-                profileSelectModal.classList.remove('hidden');
-              }
-            }
-          } catch (err) {
-            deleteBtn.disabled = false;
-            deleteBtn.textContent = "Delete";
-            console.error("Failed to delete profile:", err);
-            adminNotice("Error ❌", `Failed to delete profile: ${err.message}`);
-          }
-        },
-        () => {}, // No callback
-        "Delete 🗑️",
-        "Cancel",
-        "pixel-btn danger",
-        undefined,
-        { surface: 'admin', hold: 2000 }
-      );
-    });
-    
     container.appendChild(item);
   });
+}
+
+
+// Delete a child (§8 F4): rows live in the collapsed "Delete or reset data"
+// section of Admin › Data, not on the Family rows.
+function renderAdminDeleteChildList() {
+  const list = document.getElementById('admin-delete-children-list');
+  if (!list) return;
+  list.innerHTML = '';
+  if (profilesList.length === 0) {
+    list.innerHTML = '<p class="no-profiles">No children yet.</p>';
+    return;
+  }
+  profilesList.forEach(profile => {
+    const row = document.createElement('div');
+    row.className = 'adm-delete-child-row';
+    const name = document.createElement('span');
+    name.className = 'adm-delete-child-name';
+    name.textContent = profile.name;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pixel-btn adm-quiet-danger delete-profile-btn';
+    btn.dataset.id = profile.id;
+    btn.dataset.name = profile.name;
+    btn.setAttribute('aria-label', `Delete ${profile.name}`);
+    btn.textContent = 'Delete';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      confirmDeleteChild(btn);
+    });
+    row.append(name, btn);
+    list.appendChild(row);
+  });
+}
+
+function confirmDeleteChild(deleteBtn) {
+  const name = deleteBtn.getAttribute('data-name');
+  const id = deleteBtn.getAttribute('data-id');
+  const deleteConfirmHtml = `
+    <div class="confirm-detail">
+      <div class="schedule-hero-card danger">
+        <div class="schedule-hero-label">🗑️ DELETE PROFILE</div>
+        <div class="schedule-hero-main">${name}</div>
+      </div>
+      <div class="transition-warning-callout danger">
+        <div class="transition-callout-title">⚠️ Permanent Action</div>
+        <div class="transition-callout-desc">This will erase all levels, partner Pokémon, badges, and weekly progress for this profile. This action cannot be undone.</div>
+      </div>
+    </div>
+  `;
+  showCustomConfirm(
+    "Delete Profile ⚠️",
+    deleteConfirmHtml,
+    async () => {
+      try {
+        deleteBtn.disabled = true;
+        deleteBtn.textContent = "Deleting...";
+        
+        await deleteChildProfileFn(id);
+        showCustomNotification("Deleted 🗑️", `Profile ${name} was successfully deleted.`);
+        
+        if (id === activeProfileId) {
+          activeProfileId = null;
+          localStorage.removeItem('last_active_profile_id');
+          if (adminModal) adminModal.classList.add('hidden');
+          
+          const appContainer = document.querySelector('.app-container');
+          if (appContainer) {
+            appContainer.style.filter = 'blur(10px)';
+            appContainer.style.pointerEvents = 'none';
+          }
+          if (profileSelectModal) {
+            profileSelectModal.classList.remove('hidden');
+          }
+        }
+      } catch (err) {
+        deleteBtn.disabled = false;
+        deleteBtn.textContent = "Delete";
+        console.error("Failed to delete profile:", err);
+        adminNotice("Error ❌", `Failed to delete profile: ${err.message}`);
+      }
+    },
+    () => {}, // No callback
+    "Delete 🗑️",
+    "Cancel",
+    "pixel-btn danger",
+    undefined,
+    { surface: 'admin', hold: 2000 }
+  );
 }
 
 function selectProfile(profileId) {
@@ -1876,6 +1877,7 @@ function scheduleCloudSaveRetry() {
 }
 
 async function runCloudSave(profileId) {
+  if (familyDeletionInProgress) return;
   if (!profileId || profileId !== activeProfileId) return;
   // No cloud copy seen yet for this child: nothing to check against, so wait for
   // the first snapshot (it kicks the save) rather than guess (review H8).
@@ -2180,6 +2182,33 @@ initAdmin({
   sendFamilyPasswordReset: (email) => sendFamilyPasswordResetFn(email),
   changeFamilyPassword: (currentPassword, newPassword) => changeFamilyPasswordFn(currentPassword, newPassword),
   reauthenticateFamily: (password) => reauthenticateFamilyFn(password),
+  // Sign out of this device (§8 F1). Send the last taps first, then sign out;
+  // the auth listener shows the sign-in screen.
+  signOutFamily: async () => {
+    try { flushCloudSaveFn(); } catch (e) { /* best effort */ }
+    await logoutFamilyFn();
+  },
+  // Delete the family account and all its data (§8 F2). Needs the server.
+  deleteFamilyAccount: async (password) => {
+    if (isOfflineFn()) {
+      const err = new Error('Offline');
+      err.code = 'auth/network-request-failed';
+      err.stage = 'reauth';
+      throw err;
+    }
+    familyDeletionInProgress = true;
+    try {
+      await deleteFamilyAccountFn(password);
+    } catch (err) {
+      // Nothing was deleted unless the data stage passed; carry on as normal.
+      if (!err || err.stage !== 'account') familyDeletionInProgress = false;
+      throw err;
+    }
+    setCloudSavePending(false);
+    try { clearLocalDataFn(); } catch (e) { console.error('Clearing local data failed:', e); }
+    reloadFn();
+  },
+  getFamilyChildNames: () => profilesList.map(p => p.name).filter(Boolean),
   // Forgot PIN? on a signed-out device hands off to Family sign-in.
   openFamilyLogin: () => {
     if (!familyLoginModal) return;
@@ -6400,15 +6429,23 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
     // Parent PIN source of truth (doc-level users/{uid}.adminPassword); null = none.
     setFamilyPasscode: (value) => setFamilyPasscode(value),
     getParentPasscode: () => getParentPasscode(),
-    // Family sign-in: pass { email, sendReset, changePassword, reauth } or null to restore.
+    // Family sign-in: pass { email, sendReset, changePassword, reauth, signOut,
+    // deleteAccount, clearLocal } or null to restore.
     setFamilyAuthMock: (mock) => {
       if (!mock) {
         sendFamilyPasswordResetFn = (email) => sendFamilyPasswordReset(email);
         changeFamilyPasswordFn = (currentPassword, newPassword) => changeFamilyPassword(currentPassword, newPassword);
         getFamilyEmailFn = () => getFamilyEmail();
         reauthenticateFamilyFn = (password) => reauthenticateFamily(password);
+        logoutFamilyFn = () => logoutFamily();
+        deleteFamilyAccountFn = (password) => deleteFamilyAccount(password);
+        clearLocalDataFn = () => localStorage.clear();
+        familyDeletionInProgress = false;
         return;
       }
+      if (mock.signOut) logoutFamilyFn = mock.signOut;
+      if (mock.deleteAccount) deleteFamilyAccountFn = mock.deleteAccount;
+      if (mock.clearLocal) clearLocalDataFn = mock.clearLocal;
       if (mock.sendReset) sendFamilyPasswordResetFn = mock.sendReset;
       if (mock.changePassword) changeFamilyPasswordFn = mock.changePassword;
       if (mock.reauth) reauthenticateFamilyFn = mock.reauth;

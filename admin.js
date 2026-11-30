@@ -331,6 +331,7 @@ function topAdminLayer() {
   if (!adminModal || adminModal.classList.contains('hidden')) return null;
   if (isShown('password-modal') || isShown('add-profile-modal')) return null;
   if (isShown('admin-restore-dialog')) return document.getElementById('admin-restore-dialog');
+  if (isShown('admin-delete-family-dialog')) return document.getElementById('admin-delete-family-dialog');
   if (isShown('admin-emoji-dialog')) return document.getElementById('admin-emoji-dialog');
   const confirmEl = document.getElementById('confirm-modal');
   if (confirmEl && !confirmEl.classList.contains('hidden')) {
@@ -370,6 +371,7 @@ function isLayerAboveAdminOpen() {
   };
   return open('confirm-modal') || open('edit-rewards-modal') || open('password-modal') ||
     open('add-profile-modal') || open('admin-restore-dialog') || open('admin-emoji-dialog') ||
+    open('admin-delete-family-dialog') ||
     !!document.querySelector('.notif-modal:not(.hidden):not(.toast)');
 }
 
@@ -800,6 +802,10 @@ export function initAdmin(callbacks) {
       closeBackupDialog(null);
       return;
     }
+    if (e.key === 'Escape' && isShown('admin-delete-family-dialog')) {
+      closeDeleteFamilyDialog();
+      return;
+    }
     // Parent PIN prompt: Escape = Cancel (like its backdrop). Stop here so the
     // layer under it (Admin, or the profile picker's window handler) stays open.
     if (e.key === 'Escape' && passwordModal && !passwordModal.classList.contains('hidden')) {
@@ -829,6 +835,7 @@ export function initAdmin(callbacks) {
   window.addEventListener('popstate', handleAdminPopState);
 
   bindBackupDialog();
+  bindDeleteFamily();
 
   // Auto-saving Settings controls confirm inline instead of with a blocking
   // modal. Week Start is confirm-gated and reports through its own status badge.
@@ -1199,8 +1206,189 @@ export function refreshFamilySignInCard() {
   const changeBtn = document.getElementById('admin-change-signin-btn');
   if (resetBtn && !resetBtn.dataset.cooldown) resetBtn.disabled = !email;
   if (changeBtn) changeBtn.disabled = !email;
+  const signOutBtn = document.getElementById('admin-signout-btn');
+  if (signOutBtn) signOutBtn.disabled = !email;
   setSignInMessage(null, '');
   setChangeSignInFormOpen(false);
+}
+
+/* ---------------------------------------------------------------------------
+ * Sign out of this device (prd_parent_pin_and_family_signin.md §8 F1). Admin is
+ * already behind the Parent PIN, so a neutral confirm is enough. Admin closes
+ * through requestCloseAdmin, so an unsaved draft still gets its guard.
+ * ------------------------------------------------------------------------- */
+function confirmSignOutDevice() {
+  const email = getFamilyEmail();
+  if (!email || !appCallbacks.signOutFamily) {
+    setSignInMessage('error', describeAuthError({ code: 'auth/no-current-user' }));
+    return;
+  }
+  const html = `
+    <div class="confirm-detail">
+      <div class="schedule-hero-card">
+        <div class="schedule-hero-label">🚪 SIGN OUT</div>
+        <div class="schedule-hero-main">This device</div>
+        <div class="schedule-hero-sub">Charts stay saved in the family account. Sign back in with the family email and password.</div>
+      </div>
+    </div>
+  `;
+  showCustomConfirm(
+    'Sign out of this device?',
+    html,
+    () => {
+      requestCloseAdmin(async () => {
+        try {
+          await appCallbacks.signOutFamily();
+        } catch (err) {
+          console.error('Sign out failed:', err);
+          adminNotice('Sign Out Failed ❌', describeAuthError(err));
+        }
+      });
+    },
+    null,
+    'Sign out',
+    'Stay signed in',
+    'pixel-btn',
+    'pixel-btn greyed-out',
+    ADMIN_SURFACE
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Delete the family account and all its data (§8 F2–F4). Gates: the Parent PIN
+ * (opening Admin), the family sign-in password, and a 5-second hold. The dialog
+ * offers the family backup code first. Cancel / Escape / backdrop never delete.
+ * ------------------------------------------------------------------------- */
+const DELETE_FAMILY_HOLD_MS = 5000;
+let detachDeleteFamilyHold = null;
+let deleteFamilyBusy = false;
+
+function deleteFamilyEls() {
+  return {
+    dialog: document.getElementById('admin-delete-family-dialog'),
+    desc: document.getElementById('admin-delete-family-desc'),
+    input: document.getElementById('admin-delete-family-password'),
+    error: document.getElementById('admin-delete-family-error'),
+    confirm: document.getElementById('admin-delete-family-confirm-btn'),
+    cancel: document.getElementById('admin-delete-family-cancel-btn'),
+    backup: document.getElementById('admin-delete-family-backup-btn')
+  };
+}
+
+function setDeleteFamilyError(message) {
+  const { error } = deleteFamilyEls();
+  if (!error) return;
+  error.textContent = message || '';
+  error.classList.toggle('hidden', !message);
+}
+
+function syncDeleteFamilyConfirm() {
+  const { input, confirm } = deleteFamilyEls();
+  if (confirm) confirm.disabled = deleteFamilyBusy || !(input && input.value);
+}
+
+function armDeleteFamilyHold() {
+  const { confirm } = deleteFamilyEls();
+  if (!confirm) return;
+  if (detachDeleteFamilyHold) detachDeleteFamilyHold();
+  detachDeleteFamilyHold = holdToConfirm(confirm, resolveHoldMs(DELETE_FAMILY_HOLD_MS), runDeleteFamily, {
+    onHint: () => setDeleteFamilyError('Press and hold the button for 5 seconds.')
+  });
+}
+
+function describeChildrenForDelete() {
+  const names = appCallbacks.getFamilyChildNames ? appCallbacks.getFamilyChildNames() : [];
+  if (names.length === 0) return 'every chart';
+  if (names.length === 1) return `${names[0]}'s chart`;
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}'s charts`;
+}
+
+export function openDeleteFamilyDialog() {
+  const els = deleteFamilyEls();
+  if (!els.dialog) return;
+  const email = getFamilyEmail();
+  if (!email) {
+    adminNotice('Not Signed In', describeAuthError({ code: 'auth/no-current-user' }));
+    return;
+  }
+  els.desc.textContent = `This permanently deletes the family account ${email}: ${describeChildrenForDelete()}, Pokémon, badges, Vault stars, rewards and the Parent PIN. Every device will be signed out.`;
+  els.input.value = '';
+  deleteFamilyBusy = false;
+  setDeleteFamilyError('');
+  els.confirm.textContent = 'Hold to delete everything';
+  syncDeleteFamilyConfirm();
+  armDeleteFamilyHold();
+  els.dialog.classList.remove('hidden');
+  els.input.focus();
+}
+
+function closeDeleteFamilyDialog() {
+  if (deleteFamilyBusy) return;
+  const els = deleteFamilyEls();
+  if (!els.dialog) return;
+  if (detachDeleteFamilyHold) {
+    detachDeleteFamilyHold();
+    detachDeleteFamilyHold = null;
+  }
+  els.dialog.classList.add('hidden');
+  if (els.input) els.input.value = '';
+  setDeleteFamilyError('');
+  const opener = document.getElementById('admin-delete-family-btn');
+  if (opener && opener.getClientRects().length > 0) opener.focus();
+}
+
+async function runDeleteFamily() {
+  const els = deleteFamilyEls();
+  const password = els.input ? els.input.value : '';
+  if (!password) {
+    setDeleteFamilyError('Enter the family sign-in password.');
+    armDeleteFamilyHold();
+    return;
+  }
+  if (!appCallbacks.deleteFamilyAccount) {
+    setDeleteFamilyError(describeAuthError({ code: 'auth/no-current-user' }));
+    armDeleteFamilyHold();
+    return;
+  }
+  deleteFamilyBusy = true;
+  setDeleteFamilyError('');
+  els.confirm.textContent = 'Deleting...';
+  syncDeleteFamilyConfirm();
+  if (els.cancel) els.cancel.disabled = true;
+  try {
+    // On success app.js clears this device's data and reloads to sign-in.
+    await appCallbacks.deleteFamilyAccount(password);
+  } catch (err) {
+    console.error('Delete family account failed:', err);
+    deleteFamilyBusy = false;
+    if (els.cancel) els.cancel.disabled = false;
+    els.confirm.textContent = 'Hold to delete everything';
+    if (err && err.stage === 'account') {
+      setDeleteFamilyError("The family's data is deleted, but the sign-in account couldn't be removed. Hold again to finish.");
+    } else {
+      if (els.input) els.input.value = '';
+      setDeleteFamilyError(describeAuthError(err, 'reauth'));
+    }
+    syncDeleteFamilyConfirm();
+    armDeleteFamilyHold();
+    if (els.input) els.input.focus();
+  }
+}
+
+function bindDeleteFamily() {
+  const opener = document.getElementById('admin-delete-family-btn');
+  if (opener) opener.addEventListener('click', openDeleteFamilyDialog);
+  const els = deleteFamilyEls();
+  if (!els.dialog) return;
+  els.cancel.addEventListener('click', closeDeleteFamilyDialog);
+  els.backup.addEventListener('click', exportCloudState);
+  els.input.addEventListener('input', () => {
+    setDeleteFamilyError('');
+    syncDeleteFamilyConfirm();
+  });
+  els.dialog.addEventListener('click', (e) => {
+    if (isBackdropClick(e, els.dialog)) closeDeleteFamilyDialog();
+  });
 }
 
 function bindFamilySignInCard() {
@@ -1234,6 +1422,11 @@ function bindFamilySignInCard() {
         setSignInMessage('error', describeAuthError(err));
       }
     });
+  }
+
+  const signOutBtn = document.getElementById('admin-signout-btn');
+  if (signOutBtn) {
+    signOutBtn.addEventListener('click', confirmSignOutDevice);
   }
 
   if (changeBtn) {
@@ -1410,6 +1603,8 @@ function openAdminPanel() {
   appCallbacks.renderAdminProfilesList();
   refreshPinStatus();
   refreshFamilySignInCard();
+  const dangerDetails = document.getElementById('admin-danger-details');
+  if (dangerDetails) dangerDetails.open = false;
   pushAdminHistoryEntry();
   const activeTab = adminModal.querySelector('.admin-nav-btn[aria-selected="true"]');
   if (activeTab && typeof activeTab.scrollIntoView === 'function') {

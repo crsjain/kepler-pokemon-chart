@@ -9,7 +9,8 @@ import {
   sendPasswordResetEmail,
   EmailAuthProvider,
   reauthenticateWithCredential,
-  updatePassword
+  updatePassword,
+  deleteUser
 } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js';
 import { 
   getFirestore, 
@@ -23,6 +24,7 @@ import {
   connectFirestoreEmulator,
   deleteField,
   updateDoc,
+  deleteDoc,
   runTransaction
 } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 
@@ -130,6 +132,33 @@ export async function reauthenticateFamily(password) {
   }
   const credential = EmailAuthProvider.credential(user.email, password);
   await reauthenticateWithCredential(user, credential);
+}
+
+// Delete the family account and all its data (prd_parent_pin_and_family_signin.md
+// §8). Re-authenticate (Firebase requires a recent sign-in), then delete the
+// family doc, then the sign-in account. The doc goes first: once the account is
+// gone, the security rules no longer let anyone delete the doc. Deleting a
+// missing doc succeeds, so a retry after a failed deleteUser finishes the job.
+// Errors carry err.stage: 'reauth' (nothing changed), 'data' (nothing deleted)
+// or 'account' (the data is gone, the sign-in account is not).
+export async function deleteFamilyAccount(password) {
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    const err = new Error('Not signed in');
+    err.code = 'auth/no-current-user';
+    err.stage = 'reauth';
+    throw err;
+  }
+  const tag = (stage) => (err) => { err.stage = stage; throw err; };
+  const credential = EmailAuthProvider.credential(user.email, password);
+  await reauthenticateWithCredential(user, credential).catch(tag('reauth'));
+  await deleteDoc(doc(db, 'users', user.uid)).catch(tag('data'));
+  if (profileUnsubscribe) profileUnsubscribe();
+  if (stateUnsubscribe) stateUnsubscribe();
+  profileUnsubscribe = null;
+  stateUnsubscribe = null;
+  await deleteUser(user).catch(tag('account'));
+  currentFamilyUid = null;
 }
 
 // Log out family session
