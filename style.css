@@ -7820,6 +7820,16 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
 }
 
 /* ---- Family card: PIN status + Family sign-in --------------------------- */
+/* "PIN saved for the whole family" (§7 Phase 3): green when the doc-level PIN
+   exists, warning orange (never red, Q8) when a signed-in family has none. */
+#admin-modal .adm-pin-scope.is-saved {
+  color: #166534; /* 7.1:1 on white */
+}
+
+#admin-modal .adm-pin-scope.is-not-saved {
+  color: #c2410c; /* 4.9:1 on white, the wrong-PIN warning tone */
+}
+
 #admin-modal .adm-inline-status {
   margin: 0;
   font-family: 'Quicksand', sans-serif;

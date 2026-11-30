@@ -355,8 +355,8 @@ export async function fetchProfileFromServer(profileId) {
 }
 
 // The Parent PIN update: the doc-level field only. Per-child copies
-// (profiles.*.state.adminPassword) are no longer written
-// (prd_parent_pin_and_family_signin.md §7, Phase 2). Pure, so tests can pin it.
+// (profiles.*.state.adminPassword) stopped in §7 Phase 2 and were removed by
+// the V20 migration in Phase 3. Pure, so tests can pin it.
 export function buildFamilyPasscodeUpdate(newPassword) {
   return {
     adminPassword: newPassword,

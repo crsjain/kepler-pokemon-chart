@@ -522,6 +522,19 @@ export const MIGRATIONS = [
       }
       return s;
     }
+  },
+  {
+    version: 20,
+    migrate: (s) => {
+      // Retire the per-child Parent PIN copy (prd_parent_pin_and_family_signin.md
+      // §7, Phase 3). The family PIN lives only at the doc-level
+      // users/{uid}.adminPassword; nothing has written child copies since Phase 2
+      // and nothing reads them now. Old child backups and cloud states lose the
+      // stale copy here, on every way state comes in (cloud snapshot, child
+      // restore, wipe, localStorage, new-profile template). Idempotent.
+      delete s.adminPassword;
+      return s;
+    }
   }
 ];
 

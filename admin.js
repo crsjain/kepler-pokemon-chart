@@ -399,10 +399,11 @@ let passwordSuccessCallback = null;
  *
  * ONE family-wide secret. The source of truth is the doc-level
  * users/{uid}.adminPassword field, pushed in by app.js from the profiles
- * snapshot via setFamilyPasscode(). Each child's state.adminPassword is only a
- * read-only legacy fallback: those copies drifted (new children seeded with
- * "zxcv", per-child restores, stale whole-state writes), and since §7 Phase 2
- * nothing writes them any more. Phase 3 removes them with a V20 migration.
+ * snapshot via setFamilyPasscode(). There are no per-child copies any more:
+ * they drifted (new children seeded with "zxcv", per-child restores, stale
+ * whole-state writes), stopped being written in §7 Phase 2, and were removed
+ * by the V20 migration in Phase 3. Raw copies in old family codes are only
+ * read by resolveLegacyFamilyPasscode / normalizeFamilyBackup below.
  *
  * A 4–6 digit value switches the prompt to the on-screen number keypad. Any
  * other value (the old "zxcv" default or a custom text passcode) keeps the
@@ -418,9 +419,9 @@ export function setFamilyPasscode(value) {
   refreshPinStatus();
 }
 
-/** The family passcode every gate checks: family doc → this child → default. */
+/** The family passcode every gate checks: family doc → legacy default. */
 export function getParentPasscode() {
-  return familyPasscode || (state && state.adminPassword) || ADMIN_PASSWORD;
+  return familyPasscode || ADMIN_PASSWORD;
 }
 
 export function isPinPasscode(value) {
@@ -520,11 +521,26 @@ function pressPinKey(key) {
   maybeAutoSubmitPin();
 }
 
-/** Family card status line: nudges legacy-passcode families to set a PIN. */
+/**
+ * Family card status lines:
+ *  - #admin-pin-scope says whether the PIN is saved on the family account
+ *    (the doc-level field), so a parent can check it from any device without
+ *    the Firebase console (§7 Phase 3). Hidden when the device isn't signed in.
+ *  - #admin-pin-status nudges legacy-passcode families to set a PIN.
+ */
 function refreshPinStatus() {
   const status = document.getElementById('admin-pin-status');
-  if (!status) return;
-  status.classList.toggle('hidden', isPinPasscode(getParentPasscode()));
+  if (status) status.classList.toggle('hidden', isPinPasscode(getParentPasscode()));
+  const scope = document.getElementById('admin-pin-scope');
+  if (!scope) return;
+  const signedIn = Boolean(appCallbacks.getFamilyEmail && appCallbacks.getFamilyEmail());
+  const saved = Boolean(familyPasscode);
+  scope.classList.toggle('hidden', !saved && !signedIn);
+  scope.classList.toggle('is-saved', saved);
+  scope.classList.toggle('is-not-saved', !saved && signedIn);
+  scope.textContent = saved
+    ? '✓ PIN saved for the whole family'
+    : 'Not saved for the whole family yet. Set a PIN below to save it.';
 }
 
 /* ---------------------------------------------------------------------------
@@ -2309,8 +2325,8 @@ async function importState() {
     `Restoring overwrites ${name}'s current progress with the backup. This can't be undone.`,
     () => {
       // The Parent PIN is family-wide: a child backup must not bring back the
-      // passcode that was current when it was exported, so its copy is dropped
-      // (§7 Phase 2; the family field is untouched).
+      // passcode that was current when it was exported. The V20 migration in
+      // replaceState strips it too; this delete keeps the intent explicit.
       const restored = { ...parsed };
       delete restored.adminPassword;
       replaceState(restored);

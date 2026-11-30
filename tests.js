@@ -128,7 +128,7 @@ async function runSuite() {
 
     let state = window.__app_state__;
     console.log("DEBUG: state before assert:", JSON.stringify(state));
-    assert(state.version === 19, "State version should be 19 (actual: " + state.version + ")");
+    assert(state.version === window.__test_helpers__.LATEST_SCHEMA_VERSION, "State version should be the latest schema (actual: " + state.version + ")");
     assert(state.weeklyClaimed === false, "Weekly claimed should be false");
     assert(window.__grid_rebuild_count__ === 1, `Grid should have been built exactly once on reset (actual: ${window.__grid_rebuild_count__})`);
 
@@ -834,7 +834,7 @@ async function runSuite() {
         console.log("Running Test Case 11: Badge Case & Collection...");
         
         // Verify state initial V10 fields
-        assert(state.version === 19, "State version should be 19");
+        assert(state.version === window.__test_helpers__.LATEST_SCHEMA_VERSION, "State version should be the latest schema");
         assert(Array.isArray(state.collectedBadges), "collectedBadges should be an array");
         assert(state.collectedBadges.length === 0, "Initially collected badges should be empty");
         assert(Array.isArray(state.badgePool), "badgePool should be an array");
@@ -964,7 +964,7 @@ async function runSuite() {
         window.__test_helpers__.loadState();
         let migratedState = window.__app_state__;
         
-        assert(migratedState.version === 19, "Migrated state version should be 19");
+        assert(migratedState.version === window.__test_helpers__.LATEST_SCHEMA_VERSION, "Migrated state version should be the latest schema");
         assert(migratedState.idleTimeout === 10, "Migrated state should have default idleTimeout 10");
         assert(Array.isArray(migratedState.weeklyRewardOptions), "weeklyRewardOptions should be initialized on migration");
         assert(Array.isArray(migratedState.megaRewardOptions), "megaRewardOptions should be initialized on migration");
@@ -1006,7 +1006,7 @@ async function runSuite() {
         window.__test_helpers__.loadState();
         migratedState = window.__app_state__;
         
-        assert(migratedState.version === 19, "Migrated state version should be 19");
+        assert(migratedState.version === window.__test_helpers__.LATEST_SCHEMA_VERSION, "Migrated state version should be the latest schema");
         assert(migratedState.idleTimeout === 10, "Migrated state should have default idleTimeout 10");
         assert(Array.isArray(migratedState.weeklyRewardOptions), "weeklyRewardOptions should be initialized on migration");
         assert(Array.isArray(migratedState.megaRewardOptions), "megaRewardOptions should be initialized on migration");
@@ -2440,7 +2440,7 @@ async function runSuite() {
         Object.values(current.partnersData).forEach(p => { p.level = 9; p.xp = 50; });
 
         const wiped = StateModule.buildWipedChildState(current);
-        assert(wiped.version === 19, `Wiped state should be fully migrated (v19), got v${wiped.version}`);
+        assert(wiped.version === window.__test_helpers__.LATEST_SCHEMA_VERSION, `Wiped state should be fully migrated (v${window.__test_helpers__.LATEST_SCHEMA_VERSION}), got v${wiped.version}`);
         assert(wiped.childName === 'Wipe Kid', "childName must survive the wipe");
         assert(wiped.tasks.length === 1 && wiped.tasks[0].name === 'Piano Only', "Custom activities must survive the wipe");
         assert(wiped.weeklyRewardOptions[0].text === 'Custom Weekly', "Weekly reward options must survive");
@@ -2873,7 +2873,7 @@ async function runSuite() {
 
         const migrated = runMigrations(v14State);
 
-        assert(migrated.version === 19, "Migrated state version should be 19");
+        assert(migrated.version === window.__test_helpers__.LATEST_SCHEMA_VERSION, "Migrated state version should be the latest schema");
         assert(migrated.weeklyHistory !== undefined, "weeklyHistory should be initialized");
         
         assert(migrated.grid["2026-07-26-piano"] === true, "Day 0 piano should migrate to 2026-07-26-piano");
@@ -3228,7 +3228,7 @@ async function runSuite() {
 
         const migrated = runMigrations(v15State);
 
-        assert(migrated.version === 19, "Migrated state version should be 19");
+        assert(migrated.version === window.__test_helpers__.LATEST_SCHEMA_VERSION, "Migrated state version should be the latest schema");
         assert(migrated.activePartnerInstanceId === '4', "activePartnerInstanceId should be set to partnerFamily '4'");
         assert(migrated.partnersData['172'].familyId === '172', "Pikachu should be migrated to Pichu family '172'");
         // V17 devolves the Lv 2 starter to Pichu; V19 then restores it as the
@@ -4148,7 +4148,6 @@ async function runSuite() {
 
         // Clean up and restore default passcode zxcv
         helpers.setFamilyPasscode(null);
-        state.adminPassword = "zxcv";
         helpers.saveState();
         helpers.resetState();
         await sleep(50);
@@ -5202,7 +5201,7 @@ async function runSuite() {
         assert(!serialized.includes('NaN'), "Serialized JSON must not contain NaN");
 
         const deserialized = JSON.parse(serialized);
-        assert(deserialized.version === 19, `JSON version must be 19, got ${deserialized.version}`);
+        assert(deserialized.version === window.__test_helpers__.LATEST_SCHEMA_VERSION, `JSON version must be the latest schema, got ${deserialized.version}`);
         assert(typeof deserialized.grid === 'object' && !Array.isArray(deserialized.grid), "Grid must remain a key-value map");
         assert(typeof deserialized.excused === 'object' && !Array.isArray(deserialized.excused), "Excused must remain a key-value map");
         assert(typeof deserialized.weeklyHistory === 'object' && !Array.isArray(deserialized.weeklyHistory), "weeklyHistory must remain an object map");
@@ -8483,7 +8482,7 @@ async function runSuite() {
 
         // (A) New profile: the V16 template runs every migration and ends as a floored Lv 1 Pikachu.
         const fresh = runMigrations(getDefaultStateTemplate());
-        assert(fresh.version === 19, `New profile should migrate to v19, got v${fresh.version}`);
+        assert(fresh.version === window.__test_helpers__.LATEST_SCHEMA_VERSION, `New profile should migrate to the latest schema, got v${fresh.version}`);
         assert(fresh.activePartnerInstanceId === '172', `New profile active partner should be the starter '172', got '${fresh.activePartnerInstanceId}'`);
         const starter = fresh.partnersData['172'];
         assert(starter && starter.familyId === '172' && starter.stageId === '25' && starter.minStageId === '25',
@@ -9422,7 +9421,7 @@ async function runSuite() {
         pcBtn.click();
         await sleep(60);
         assert(helpers.getParentPasscode() === '5678' && pcInput.value === '' && pcConfirm.value === '', "Matching PINs update the family PIN and clear the fields");
-        assert(live.adminPassword !== '5678', "§7 Phase 2: the active child's copy is not written");
+        assert(!('adminPassword' in live), "§7 Phases 2–3: children carry no PIN copy");
         assert(pinSaves.length === 1 && pinSaves[0].length === 1 && pinSaves[0][0] === '5678', `The cloud save gets only the PIN, no profiles list (got ${JSON.stringify(pinSaves)})`);
         const pinUpdate = helpers.buildFamilyPasscodeUpdate('5678');
         assert(JSON.stringify(Object.keys(pinUpdate).sort()) === JSON.stringify(['adminPassword', 'updatedAt']) && pinUpdate.adminPassword === '5678',
@@ -9432,7 +9431,6 @@ async function runSuite() {
         assert(pcToast && pcToast.classList.contains('toast') && pcToast.textContent.includes('PIN Updated'), "Success is a toast");
         dismissNotifs();
         helpers.setFamilyPasscode(null);
-        live.adminPassword = helpers.ADMIN_PASSWORD;
         helpers.saveState();
 
         // 4. + Add child: no second passcode, sheet above Admin, no profile switch, toast (Q9).
@@ -10477,9 +10475,11 @@ async function runSuite() {
         helpers.setActiveProfileId(kidId);
         try {
           // 1. Precedence: the family doc field beats the child's (drifted) copy.
-          assert(live.adminPassword === 'zxcv' && helpers.getParentPasscode() === 'zxcv', "No family PIN yet: falls back to the child's copy");
+          live.adminPassword = '1111';
+          assert(helpers.getParentPasscode() === 'zxcv', "§7 Phase 3: a stale child copy is ignored; with no family PIN the legacy default applies");
+          delete live.adminPassword;
           helpers.setFamilyPasscode('9876');
-          assert(helpers.getParentPasscode() === '9876', "Family PIN wins over state.adminPassword");
+          assert(helpers.getParentPasscode() === '9876', "The family PIN is the passcode");
           document.getElementById('admin-btn').click();
           await sleep(30);
           enter('zxcv');
@@ -10494,7 +10494,7 @@ async function runSuite() {
           helpers.triggerProfilesUpdate(profiles, { adminPassword: '1357' });
           assert(helpers.getParentPasscode() === '1357', "Snapshot meta sets the family PIN");
           helpers.triggerProfilesUpdate(profiles, { adminPassword: null });
-          assert(helpers.getParentPasscode() === 'zxcv', "No doc field: falls back to the child's copy");
+          assert(helpers.getParentPasscode() === 'zxcv', "No doc field: the legacy default applies");
           helpers.triggerProfilesUpdate(profiles);
           assert(helpers.getParentPasscode() === 'zxcv', "A snapshot without meta leaves the PIN untouched");
           helpers.setFamilyPasscode('9876');
@@ -14598,6 +14598,113 @@ async function runSuite() {
       }
       const __filterNote = __onlyFilter ? `, filtered run (only=${__params.get('only')}) — run the full suite before reporting done` : '';
       console.log(`📊 ${__assertCount} asserts passed across ${__ranTests.size} numbered test cases${__filterNote}`);
+      // 116. Retiring per-child PIN copies, Phase 3: V20 removes state.adminPassword,
+      //      no family loses its passcode, and Admin › Family says where the PIN
+      //      is saved (docs/prd_parent_pin_and_family_signin.md §7).
+      {
+        console.log("Running Test Case 116: V20 removes per-child PIN copies, no passcode lost, PIN saved line...");
+        const helpers = window.__test_helpers__;
+        helpers.resetState();
+        await sleep(30);
+        const live = window.__app_state__;
+        const isOpen = el => !el.classList.contains('hidden');
+        const adminModal = document.getElementById('admin-modal');
+        const passwordModal = document.getElementById('password-modal');
+        const confirmModal = document.getElementById('confirm-modal');
+        const savedProfiles = helpers.getProfilesList();
+        const savedActive = helpers.getActiveProfileId();
+        try {
+          // 1. Schema: V20 strips the copy on every way state comes in.
+          assert(helpers.LATEST_SCHEMA_VERSION === 20, `Latest schema is V20 (got ${helpers.LATEST_SCHEMA_VERSION})`);
+          const v19 = Object.assign(JSON.parse(JSON.stringify(live)), { version: 19, adminPassword: '2468' });
+          const migrated = helpers.runMigrations(v19);
+          assert(migrated.version === 20 && !('adminPassword' in migrated), "V19 → V20 deletes state.adminPassword");
+          assert(!('adminPassword' in helpers.runMigrations(migrated)), "V20 is idempotent");
+          assert(!('adminPassword' in live) && live.version === 20, "A fresh/reset child state has no PIN copy and is V20");
+          const tmpl = helpers.getDefaultStateTemplate();
+          assert(tmpl.version === 16 && !('adminPassword' in tmpl), "The template stays V16 and has no PIN copy");
+          const wiped = helpers.buildWipedChildState(Object.assign(JSON.parse(JSON.stringify(live)), { adminPassword: '2468' }));
+          assert(!('adminPassword' in wiped), "Reset This Child's Progress no longer carries a PIN copy");
+
+          // 2. No passcode lost: for each kind of family, the effective passcode after
+          //    Phase 3 is the value the parent knew (backfill first, then V20).
+          const kid = (id, pin) => ({ id, name: id, avatarId: '25', updatedAt: '2026-11-01T00:00:00Z',
+            state: Object.assign({ version: 19 }, pin === undefined ? {} : { adminPassword: pin }) });
+          const fixtures = [
+            { name: 'doc field present', meta: '4242', kids: [kid('k1', 'zxcv'), kid('k2', '1357')], expect: '4242', writes: 0 },
+            { name: 'no field + one custom copy', meta: null, kids: [kid('k1', 'zxcv'), kid('k2', '1357')], expect: '1357', writes: 1 },
+            { name: 'no field + drift {zxcv, 1357, abcd}', meta: null, kids: [kid('k1', 'zxcv'), kid('k2', '1357'), kid('k3', 'abcd')], expect: '1357', writes: 1 },
+            { name: 'legacy text only', meta: null, kids: [kid('k1', 'abcd'), kid('k2', 'abcd')], expect: 'abcd', writes: 1 },
+            { name: 'never changed (all zxcv)', meta: null, kids: [kid('k1', 'zxcv'), kid('k2')], expect: 'zxcv', writes: 0 }
+          ];
+          for (const f of fixtures) {
+            const writes = [];
+            helpers.setEnsureFamilyPasscodeMock((value) => { writes.push(value); return Promise.resolve(true); });
+            helpers.setFamilyPasscode(null);
+            helpers.setActiveProfileId('k1');
+            helpers.triggerProfilesUpdate(f.kids, { adminPassword: f.meta });
+            await sleep(20);
+            assert(writes.length === f.writes, `${f.name}: ${f.writes} backfill write(s) (got ${JSON.stringify(writes)})`);
+            const states = f.kids.map(k => helpers.runMigrations(JSON.parse(JSON.stringify(k.state))));
+            assert(states.every(st => !('adminPassword' in st)), `${f.name}: V20 strips every child copy`);
+            assert(helpers.getParentPasscode() === f.expect, `${f.name}: the passcode is still ${f.expect} (got ${helpers.getParentPasscode()})`);
+          }
+          helpers.setEnsureFamilyPasscodeMock(null);
+
+          // 3. Restoring an old (V19) child backup that carries a PIN copy: the copy
+          //    is dropped and the family PIN is unchanged.
+          helpers.setFamilyPasscode('9876');
+          const oldBackup = Object.assign(JSON.parse(JSON.stringify(live)), { version: 19, adminPassword: 'oldcode' });
+          helpers.setReadBackupCodeMock(() => JSON.stringify(oldBackup));
+          document.getElementById('admin-import-btn').click();
+          await sleep(60);
+          assert(isOpen(confirmModal), "Restore asks for confirmation");
+          document.getElementById('confirm-yes-btn').click();
+          await sleep(60);
+          assert(!('adminPassword' in live) && live.version === 20, `Restored child has no PIN copy and is V20 (got ${live.adminPassword}, v${live.version})`);
+          assert(helpers.getParentPasscode() === '9876', "Restoring an old child backup keeps the family PIN");
+          helpers.setReadBackupCodeMock(null);
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+
+          // 4. Admin › Family: "✓ PIN saved for the whole family".
+          const scope = document.getElementById('admin-pin-scope');
+          const openFamily = async (pin) => {
+            document.getElementById('admin-btn').click();
+            await sleep(30);
+            document.getElementById('password-input').value = pin;
+            document.getElementById('password-submit-btn').click();
+            document.getElementById('admin-tab-children').click();
+            adminModal.querySelector('.modal-content').getAnimations().forEach(a => a.finish());
+          };
+          helpers.setFamilyAuthMock({ email: 'family@example.com' });
+          await openFamily('9876');
+          assert(isOpen(adminModal) && isOpen(scope) && scope.classList.contains('is-saved'), "Family PIN saved: the line shows");
+          assert(scope.textContent === '✓ PIN saved for the whole family', `Saved copy (got "${scope.textContent}")`);
+          assert(getComputedStyle(scope).color === 'rgb(22, 101, 52)', `Saved line is green #166534 (got ${getComputedStyle(scope).color})`);
+          assert(!scope.hasAttribute('style'), "No inline styles (Rule 8)");
+          helpers.setFamilyPasscode(null);
+          assert(isOpen(scope) && scope.classList.contains('is-not-saved') && scope.textContent.startsWith('Not saved for the whole family yet'),
+            "Signed in with no family PIN: the warning line shows");
+          assert(getComputedStyle(scope).color === 'rgb(194, 65, 12)', `Not-saved line uses the warning orange (got ${getComputedStyle(scope).color})`);
+          helpers.setFamilyAuthMock({ email: null });
+          helpers.setFamilyPasscode(null);
+          assert(!isOpen(scope), "Not signed in: no family account, so the line is hidden");
+          helpers.setFamilyPasscode('5555');
+          assert(isOpen(scope) && scope.classList.contains('is-saved'), "The line follows the family PIN as it arrives");
+        } finally {
+          helpers.setEnsureFamilyPasscodeMock(null);
+          helpers.setReadBackupCodeMock(null);
+          helpers.setFamilyAuthMock(null);
+          helpers.setFamilyPasscode(null);
+          helpers.setProfilesList(savedProfiles);
+          helpers.setActiveProfileId(savedActive);
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+          [confirmModal, adminModal, passwordModal].forEach(el => el.classList.add('hidden'));
+          helpers.resetState();
+          await sleep(30);
+        }
+      }
+
       console.log("🎉 All regression tests passed successfully! Grid performance is optimized.");
       alert("🎉 All regression tests passed successfully!\nGrid rebuild count remained at 1 during checks.");
     } catch (e) {

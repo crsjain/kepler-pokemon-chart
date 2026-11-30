@@ -79,12 +79,11 @@ export function getStageInfo(familyId, stageId) {
 
 // State V16 (Star Vault & Partner Unlock Shop)
 export let state = {
-  version: 19,
+  version: LATEST_SCHEMA_VERSION,
   activePartnerInstanceId: '172',
   partnerFamily: '172', // Pichu family; the starter begins at the Pikachu stage (V19)
   weekStartDay: 0, // Default Sunday (0) to Saturday (6)
   idleTimeout: 10, // Default 10 minutes
-  adminPassword: 'zxcv', // Default parent admin passcode
   lockPastDays: false, // Require parent passcode to edit previous days (per-profile; see docs/prd_parent_past_day_approval.md)
   parentGraceMinutes: 2, // Parent edit window duration in minutes (1 | 2 | 5)
   chartStyle: 'standard', // Per-child chart layout: 'standard' | 'big-buttons' (see docs/prd_simplified_chart_style.md)
@@ -192,7 +191,6 @@ export function getDefaultStateTemplate() {
     partnerFamily: '25',
     weekStartDay: 0,
     idleTimeout: 10,
-    adminPassword: 'zxcv',
     lockPastDays: false,
     parentGraceMinutes: 2,
     chartStyle: 'standard',
@@ -426,7 +424,6 @@ export const WIPE_PRESERVED_KEYS = [
   'hideMilestones',
   'rewardsView',
   'theme',
-  'adminPassword',
   'volume',
   'debugSidebarEnabled'
 ];

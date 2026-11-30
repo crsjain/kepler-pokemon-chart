@@ -184,7 +184,7 @@ async function runMigrationTest() {
     
     const state = window.__app_state__;
     assert(state !== undefined, "App state should be accessible");
-    assert(state.version === 18, "State version should be migrated to 18");
+    assert(state.version === window.__test_helpers__.LATEST_SCHEMA_VERSION, `State version should be migrated to the latest schema (v${window.__test_helpers__.LATEST_SCHEMA_VERSION}), got v${state.version}`);
     assert(state.childName === testProfileName, "Child name should match");
     assert(state.partnerFamily === '172', "Partner family should be Pichu (172)");
     assert(state.partnersData['172'].level === 2, "Pichu level should be 2");
@@ -205,7 +205,8 @@ async function runMigrationTest() {
     assert(uiLevel === '2', `UI Level should be 2, got ${uiLevel}`);
     
     const uiPartnerName = document.getElementById('partner-name').textContent;
-    assert(uiPartnerName === 'Pichu', `UI Partner name should be Pichu, got ${uiPartnerName}`);
+    // Since V19 a starter below Lv 5 is shown as Pikachu (minStageId floor), still in the Pichu family '172'.
+    assert(uiPartnerName === 'Pikachu', `UI Partner name should be Pikachu (V19 starter), got ${uiPartnerName}`);
     
     // Verify grid completions migrated to date keys in state (UI verification is disabled until Phase 2)
     const targetDate = "2026-07-13"; // v9State.weekStartDate
@@ -219,7 +220,7 @@ async function runMigrationTest() {
     if (currentLocalDataStr) {
       const currentLocalData = JSON.parse(currentLocalDataStr);
       assert(currentLocalData.childName === testProfileName, "Local storage should contain the migrated profile state name");
-      assert(currentLocalData.version === 18, "Local storage state should be version 18");
+      assert(currentLocalData.version === window.__test_helpers__.LATEST_SCHEMA_VERSION, `Local storage state should be the latest schema, got v${currentLocalData.version}`);
     }
     
     const backupDataStr = localStorage.getItem('kepler_pokemon_training_v2_backup');

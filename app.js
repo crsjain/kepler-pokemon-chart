@@ -31,6 +31,7 @@ import {
   setRewardsView,
   countsTowardGoal
 } from './state.js';
+import { LATEST_SCHEMA_VERSION, runMigrations } from './migrations.js';
 import { formatLocalDate, getWeekStart, getDateOfColumn, getLocalDate, getFormattedDateRange, getHistoricalWeekIntervals, getWeekColumnStates, getColumnState } from './date_utils.js';
 import { 
   loginFamily, 
@@ -1335,7 +1336,7 @@ function initFirebaseUI() {
         
         targetState.childName = name;
         // The Parent PIN is family-wide (doc-level field): new children carry
-        // no per-child copy (§7 Phase 2).
+        // no per-child copy. A migrated local-device state may still have one.
         delete targetState.adminPassword;
         
         const newId = await createChildProfileFn(name, targetState, selectedNewProfileAvatar);
@@ -6279,6 +6280,11 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
   getBigButtonsPreviewCol: () => bigButtonsPreviewCol,
   clearBigButtonsPreview,
     ADMIN_PASSWORD: ADMIN_PASSWORD,
+    // Current schema version (last migration); tests compare against this, never a literal.
+    LATEST_SCHEMA_VERSION: LATEST_SCHEMA_VERSION,
+    runMigrations: (st) => runMigrations(st),
+    buildWipedChildState: (st) => buildWipedChildState(st),
+    getDefaultStateTemplate: () => getDefaultStateTemplate(),
     resetWeekGrid: (carryOver) => resetWeekGrid(carryOver),
     checkAndTriggerWeeklySuccess: () => checkAndTriggerWeeklySuccess(),
     maybePromptNewWeek: () => maybePromptNewWeek(),
