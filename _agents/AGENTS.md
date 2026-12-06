@@ -171,7 +171,7 @@ The sections are, in file order:
 | Exception Mode and cell states | `exception-mode`, `cells-rest-bonus` (most `!important`s), `guide` |
 | Login, rewards, Shop | `login-profiles`, `rewards-editor`, `shop`, `showcase` |
 | Docks, boot, Admin, Big Buttons | `grace-dock`, `boot`, `admin`, `big-buttons` |
-| Skin layer (always last) | `skin-unicorn-checkbox`, `skin`, `skin-modals` |
+| Skin layer (always last) | `skin-unicorn-checkbox`, `skin`, `skin-modals`, `skin-holiday` |
 
 The last two (`skin`, `skin-modals`) are the **skin layer**. `body[data-theme]` is always set, so
 they override the base sections above for both themes. Change a kid-screen look there, not in the

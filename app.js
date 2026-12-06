@@ -57,7 +57,8 @@ import {
   ensureFamilyPasscodeInCloud,
   fetchProfileFromServer,
   saveProfileStateIfUnchanged,
-  deleteFamilyAccount
+  deleteFamilyAccount,
+  saveFamilyHolidayToCloud
 } from './firebase.js';
 // Family sign-in calls, swappable in tests (setFamilyAuthMock).
 let sendFamilyPasswordResetFn = (email) => sendFamilyPasswordReset(email);
@@ -79,6 +80,11 @@ let ensureFamilyPasscodeFn = (value) => location.search.includes('runTests=true'
 let familyPasscodeBackfillInFlight = false;
 // Doc-level PIN save; swappable in tests (setSaveAdminPasswordMock).
 let saveAdminPasswordFn = (newPassword) => saveAdminPasswordToCloud(newPassword);
+// Holiday Mode switch (docs/prd_holiday_mode.md); swappable in tests (setSaveFamilyHolidayMock).
+const defaultSaveFamilyHoliday = (turnOn) => saveFamilyHolidayToCloud(turnOn, formatLocalDate(getLocalDate(state?.timezoneOffset)));
+let saveFamilyHolidayFn = defaultSaveFamilyHoliday;
+// Put this device's last known holiday backdrop up before the cloud snapshot arrives.
+initHolidayFromCache();
 let deleteChildProfileFn = deleteChildProfile;
 let saveProfileRewardsToCloudFn = saveProfileRewardsToCloud;
 let createChildProfileFn = (name, targetState, avatarId) => {
@@ -119,7 +125,8 @@ const HEADER_STAR_HTML = `<svg class="header-star-svg" width="22" height="22" vi
 const GHOST_STAR_HTML = `<svg class="ghost-star-svg" width="27" height="27" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><polygon points="16,2 20.3,11.5 30.5,12.7 23,19.5 25,29.5 16,24.5 7,29.5 9,19.5 1.5,12.7 11.7,11.5" fill="#f1f5f9" stroke="#94a3b8" stroke-width="2.2" stroke-linejoin="round"/></svg><span class="sr-only">☆</span>`;
 // Past zero-required day with nothing completed: no star, streak paused (prd_star_vault.md §3.2.1).
 const REST_DAY_HTML = `<div class="badge-indicator locked rest-day" title="Rest day — streak paused 💤">💤</div>`;
-import { promptParentPassword, setFamilyPasscode, getParentPasscode, describeAuthError, resolveLegacyFamilyPasscode, normalizeFamilyBackup } from './admin.js';
+import { promptParentPassword, setFamilyPasscode, getParentPasscode, describeAuthError, resolveLegacyFamilyPasscode, normalizeFamilyBackup, setFamilyHoliday } from './admin.js';
+import { initHolidayFromCache, normalizeHoliday, buildHolidayToggle, getHolidaySoundSet, getActiveHoliday } from './holidays.js';
 import { initRewardsAdmin, openEditRewardsModal, bindRewardsEditorEvents } from './rewards_admin.js';
 
 let currentViewingWeekStartDate = null;
@@ -752,7 +759,7 @@ function handleLastWeekToggle(e) {
   if (isComplete && !wasComplete) xpGained += XP_DAILY_BONUS;
   else if (!isComplete && wasComplete) xpGained -= XP_DAILY_BONUS;
 
-  playSound(isChecked ? 'check' : 'uncheck');
+  playSound(isChecked ? (isComplete && !wasComplete ? 'dayComplete' : 'check') : 'uncheck');
   if (isChecked) {
     let text = isBonus ? `+${taskXp} XP (Bonus!)` : `+${taskXp} XP`;
     if (isComplete && !wasComplete) {
@@ -960,6 +967,8 @@ function handleProfilesUpdate(profiles, familyMeta) {
   // Admin, approvals) can prompt for it.
   if (familyMeta) setFamilyPasscode(familyMeta.adminPassword);
   if (familyMeta && !familyMeta.adminPassword) backfillFamilyPasscode(profiles);
+  // Holiday Mode is family-wide: every device follows the family doc.
+  if (familyMeta) setFamilyHoliday(familyMeta.holiday);
   profilesList = profiles;
   renderProfilesGrid();
   renderAdminProfilesList();
@@ -2185,6 +2194,7 @@ initAdmin({
   wipeData: () => wipeCloudDataFn(),
   reload: () => reloadFn(),
   saveAdminPassword: (newPassword) => saveAdminPasswordFn(newPassword),
+  saveFamilyHoliday: (turnOn) => saveFamilyHolidayFn(turnOn),
   getFamilyEmail: () => getFamilyEmailFn(),
   sendFamilyPasswordReset: (email) => sendFamilyPasswordResetFn(email),
   changeFamilyPassword: (currentPassword, newPassword) => changeFamilyPasswordFn(currentPassword, newPassword),
@@ -3782,7 +3792,11 @@ function handleCheckboxChange(e) {
     }, 500);
     // Big Buttons view plays a wobble-wobble-click "catch" sound timed to the Pokéball wobble animation.
     const isBigButtonsCatch = state.chartStyle === 'big-buttons' && !!cb.closest('.simplified-card-cell');
-    playSound(isBigButtonsCatch ? 'catch' : 'check');
+    // Finishing the day gets the longer flourish (holiday packs; plain check otherwise).
+    const finishesDay = !wasDayFullyChecked && isDayComplete(dateStr, state);
+    playSound(isBigButtonsCatch
+      ? (finishesDay ? 'catchDayComplete' : 'catch')
+      : (finishesDay ? 'dayComplete' : 'check'));
     if (isBigButtonsCatch && window.CelebrationEngine && window.CelebrationEngine.triggerDailyCelebration) {
       // Star shower (same canvas burst as the grid's day-complete celebration) bursts from the ball once the wobble lands.
       const { day: catchDay, task: catchTask } = cb.dataset;
@@ -6467,6 +6481,13 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
     resolveLegacyFamilyPasscode: (profiles) => resolveLegacyFamilyPasscode(profiles),
     // §7 Phase 2: the PIN save writes only the doc field.
     setSaveAdminPasswordMock: (fn) => { saveAdminPasswordFn = fn || ((newPassword) => saveAdminPasswordToCloud(newPassword)); },
+    // Holiday Mode (docs/prd_holiday_mode.md, TC153).
+    setSaveFamilyHolidayMock: (fn) => { saveFamilyHolidayFn = fn || defaultSaveFamilyHoliday; },
+    setFamilyHoliday: (raw) => setFamilyHoliday(raw),
+    normalizeHoliday: (raw) => normalizeHoliday(raw),
+    buildHolidayToggle: (raw, on, today, pack) => buildHolidayToggle(raw, on, today, pack),
+    getHolidaySoundSet: (theme) => getHolidaySoundSet(theme),
+    getActiveHoliday: () => getActiveHoliday(),
     buildFamilyPasscodeUpdate: (pin) => buildFamilyPasscodeUpdate(pin),
     normalizeFamilyBackup: (parsed) => normalizeFamilyBackup(parsed),
     selectProfile: (id) => selectProfile(id),

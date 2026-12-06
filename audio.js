@@ -1,4 +1,5 @@
 import { state, getStageInfo } from './state.js';
+import { playHolidaySound } from './holidays.js';
 
 let audioCtx = null;
 
@@ -10,6 +11,12 @@ export function playSound(type) {
     if (audioCtx.state === 'suspended') {
       audioCtx.resume();
     }
+
+    // Holiday Mode (docs/prd_holiday_mode.md) has its own check-off sounds.
+    if (playHolidaySound(type, audioCtx)) return;
+    // Without it, a finished day sounds like any other check.
+    if (type === 'dayComplete') type = 'check';
+    else if (type === 'catchDayComplete') type = 'catch';
 
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();

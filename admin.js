@@ -11,6 +11,7 @@ import {
   setRewardsView
 } from './state.js';
 import { formatLocalDate } from './date_utils.js';
+import { applyHoliday, normalizeHoliday, getActiveHoliday } from './holidays.js';
 import { isBackdropClick, bindBackdropDismiss } from './modal_backdrop.js';
 import { showInlineRewards, isInlineRewardsDirty, saveInlineRewards, discardInlineRewards } from './rewards_admin.js';
 
@@ -1123,6 +1124,59 @@ export function initAdmin(callbacks) {
   }
 
   bindFamilySignInCard();
+  bindHolidayCard();
+}
+
+/* ---------------------------------------------------------------------------
+ * Holiday Mode card (Admin › Family, docs/prd_holiday_mode.md). One switch for
+ * the whole family. Source of truth: users/{uid}.holiday, pushed in by app.js
+ * from the profiles snapshot via setFamilyHoliday(). The switch applies at once
+ * on this device and flips back if the cloud save fails.
+ * ------------------------------------------------------------------------- */
+let holidaySaveInFlight = false;
+
+/** Called by app.js with the family doc's holiday value. */
+export function setFamilyHoliday(raw) {
+  if (holidaySaveInFlight) return; // our own write's echo lands after it resolves
+  applyHoliday(normalizeHoliday(raw).pack);
+  refreshHolidayToggle();
+}
+
+function refreshHolidayToggle() {
+  const toggle = document.getElementById('admin-holiday-toggle');
+  if (toggle) toggle.checked = Boolean(getActiveHoliday());
+}
+
+function bindHolidayCard() {
+  const toggle = document.getElementById('admin-holiday-toggle');
+  const error = document.getElementById('admin-holiday-error');
+  if (!toggle) return;
+  refreshHolidayToggle();
+  toggle.addEventListener('change', () => {
+    const turnOn = toggle.checked;
+    const previous = getActiveHoliday();
+    if (error) { error.textContent = ''; error.classList.add('hidden'); }
+    applyHoliday(turnOn ? 'christmas' : null);
+    if (!appCallbacks.saveFamilyHoliday) { flashAdminSaved(toggle); return; }
+    holidaySaveInFlight = true;
+    toggle.disabled = true;
+    Promise.resolve()
+      .then(() => appCallbacks.saveFamilyHoliday(turnOn))
+      .then(() => flashAdminSaved(toggle))
+      .catch(err => {
+        console.error('Holiday Mode save failed:', err);
+        applyHoliday(previous);
+        toggle.checked = Boolean(previous);
+        if (error) {
+          error.textContent = "Couldn't save Holiday Mode for the family. Check the internet connection and try again.";
+          error.classList.remove('hidden');
+        }
+      })
+      .finally(() => {
+        holidaySaveInFlight = false;
+        toggle.disabled = false;
+      });
+  });
 }
 
 /* ---------------------------------------------------------------------------
@@ -1624,6 +1678,7 @@ function openAdminPanel() {
   appCallbacks.renderAdminProfilesList();
   refreshPinStatus();
   refreshFamilySignInCard();
+  refreshHolidayToggle();
   const dangerDetails = document.getElementById('admin-danger-details');
   if (dangerDetails) dangerDetails.open = false;
   pushAdminHistoryEntry();

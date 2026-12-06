@@ -14823,6 +14823,127 @@ async function runSuite() {
         }
       }
 
+      // 153. Holiday Mode (docs/prd_holiday_mode.md): one family-wide switch in
+      //      Admin › Family; Snowy Night sky in both themes, a decorative snow
+      //      layer behind the panels, a Santa hat, and per-theme holiday sounds.
+      if (__shouldRun('153')) {
+        console.log("Running Test Case 153: Holiday Mode (family switch, Snowy Night, snow layer, Santa hat, holiday sounds)...");
+        const helpers = window.__test_helpers__;
+        const isOpen = el => !el.classList.contains('hidden');
+        const adminModal = document.getElementById('admin-modal');
+        const toggle = document.getElementById('admin-holiday-toggle');
+        const errorEl = document.getElementById('admin-holiday-error');
+        const bodyBg = () => getComputedStyle(document.body).backgroundImage;
+        const titleColor = () => getComputedStyle(document.querySelector('.game-header .title')).color;
+        const hatBg = () => getComputedStyle(document.getElementById('pokemon-sprite-wrapper'), '::before').backgroundImage;
+        const openFamily = async () => {
+          document.getElementById('admin-btn').click();
+          await sleep(30);
+          document.getElementById('password-input').value = 'zxcv';
+          document.getElementById('password-submit-btn').click();
+          await sleep(30);
+          document.getElementById('admin-tab-children').click();
+          await sleep(20);
+        };
+        const closeAdmin = async () => {
+          document.getElementById('close-admin-modal-btn').click();
+          await sleep(30);
+        };
+        const savedTheme = state.theme;
+        const saves = [];
+        try {
+          helpers.setFamilyPasscode(null);
+          helpers.setFamilyHoliday(null);
+
+          // 0. Pure helpers: windows open on, close off, reopen as a new window; junk is dropped.
+          const on = helpers.buildHolidayToggle(null, true, '2026-12-06');
+          assert(on.pack === 'christmas' && on.windows.length === 1 && on.windows[0].from === '2026-12-06' && on.windows[0].to === null,
+            `Turning on opens a window (got ${JSON.stringify(on)})`);
+          const off = helpers.buildHolidayToggle(on, false, '2026-12-07');
+          assert(off.pack === null && off.windows.length === 1 && off.windows[0].to === '2026-12-07', `Turning off closes it (got ${JSON.stringify(off)})`);
+          const again = helpers.buildHolidayToggle(off, true, '2026-12-08');
+          assert(again.windows.length === 2 && again.windows[1].from === '2026-12-08' && again.windows[1].to === null, "Turning on again appends a new window");
+          const junk = helpers.normalizeHoliday({ pack: 'easter', windows: [{ pack: 'nope', from: 'x' }, null] });
+          assert(junk.pack === null && junk.windows.length === 0, "Unknown packs and malformed windows are ignored");
+
+          // 1. Off by default; the card lives in Admin › Family.
+          assert(!document.body.dataset.holiday && !document.querySelector('.holiday-layer'), "Holiday Mode starts off (no data-holiday, no layer)");
+          assert(helpers.getHolidaySoundSet('pokemon') === null, "No holiday sounds while off");
+          await openFamily();
+          assert(isOpen(adminModal) && toggle && toggle.closest('#admin-holiday-card') && toggle.closest('#admin-pane-children'),
+            "The Holiday Mode switch is a card in Admin › Family");
+          assert(!toggle.checked, "The switch is off");
+
+          // 2. Turning it on saves once for the family and applies at once.
+          helpers.setSaveFamilyHolidayMock(async (turnOn) => { saves.push(turnOn); return helpers.buildHolidayToggle(null, turnOn, '2026-12-06'); });
+          toggle.click();
+          await sleep(30);
+          assert(saves.length === 1 && saves[0] === true, `Saved once with turnOn=true (got ${JSON.stringify(saves)})`);
+          assert(document.body.dataset.holiday === 'christmas', "body[data-holiday] is 'christmas'");
+          assert(toggle.checked && !toggle.disabled && errorEl.classList.contains('hidden'), "The switch stays on, enabled, with no error");
+          assert(localStorage.getItem('kpc_holiday_pack') === 'christmas', "The pack is mirrored to localStorage for the next boot");
+          const layer = document.querySelector('.holiday-layer');
+          assert(layer && layer.getAttribute('aria-hidden') === 'true', "A decorative, aria-hidden holiday layer is added");
+          assert(layer.querySelectorAll('.holiday-flake').length >= 30 && layer.querySelector('.holiday-garland') && layer.querySelector('.holiday-snowbank'),
+            "The layer has snowflakes, the light garland and a snowbank");
+          const layerStyle = getComputedStyle(layer);
+          assert(layerStyle.position === 'fixed' && layerStyle.zIndex === '-1' && layerStyle.pointerEvents === 'none',
+            `The layer sits behind the panels and is never tappable (position=${layerStyle.position}, z=${layerStyle.zIndex})`);
+          await closeAdmin();
+
+          // 3. Pokémon: night sky, white title, white grid cells, Santa hat, sleigh bells.
+          assert(bodyBg().includes('rgb(11, 29, 74)'), `Pokémon night sky starts at #0b1d4a (got ${bodyBg().slice(-120)})`);
+          assert(titleColor() === 'rgb(255, 255, 255)', `Title stays white on the night sky (got ${titleColor()})`);
+          const cell = document.querySelector('.weekly-grid td.checkbox-cell[data-column-state^="active_"]');
+          if (cell) assert(getComputedStyle(cell).backgroundColor === 'rgb(255, 255, 255)', "Active grid cells stay solid white (UX Rule 13.6)");
+          assert(hatBg().includes('svg'), "The partner wears a Santa hat");
+          assert(helpers.getHolidaySoundSet('pokemon') === 'sleigh', "Pokémon children get the Sleigh Bells sounds");
+
+          // 4. Princess: deep purple night sky, white title, wind chimes.
+          state.theme = 'unicorn';
+          helpers.renderState(false);
+          await sleep(30);
+          assert(bodyBg().includes('rgb(46, 16, 101)'), `Princess night sky starts at #2e1065 (got ${bodyBg().slice(-120)})`);
+          assert(titleColor() === 'rgb(255, 255, 255)', `Princess title is white on the night sky (got ${titleColor()})`);
+          assert(helpers.getHolidaySoundSet('unicorn') === 'chimes', "Princess children get the Starlight Wind Chimes");
+          state.theme = 'pokemon';
+          helpers.renderState(false);
+          await sleep(30);
+
+          // 5. A failed save flips the switch back and explains inline.
+          helpers.setSaveFamilyHolidayMock(async () => { throw new Error('offline'); });
+          await openFamily();
+          assert(toggle.checked, "Admin shows the switch on");
+          toggle.click();
+          await sleep(30);
+          assert(document.body.dataset.holiday === 'christmas' && toggle.checked, "A failed save turns Holiday Mode back on");
+          assert(!errorEl.classList.contains('hidden') && errorEl.textContent.includes("Couldn't save"), "An inline error explains the failed save");
+          await closeAdmin();
+
+          // 6. Another device turns it off: the family snapshot removes everything here.
+          helpers.setFamilyHoliday(off);
+          await sleep(20);
+          assert(!document.body.dataset.holiday && !document.querySelector('.holiday-layer'), "A family value with pack null removes the sky and the layer");
+          assert(localStorage.getItem('kpc_holiday_pack') === null, "The localStorage mirror is cleared");
+          assert(!hatBg().includes('svg'), "The Santa hat is gone");
+          assert(bodyBg().includes('rgb(79, 179, 255)'), "The regular Pokémon sky is back");
+          assert(helpers.getHolidaySoundSet('pokemon') === null, "Sounds go back to normal");
+
+          // 7. ...and turning it on elsewhere applies it here.
+          helpers.setFamilyHoliday(again);
+          await sleep(20);
+          assert(document.body.dataset.holiday === 'christmas' && document.querySelector('.holiday-layer'), "A family value with pack 'christmas' applies it");
+        } finally {
+          helpers.setSaveFamilyHolidayMock(null);
+          helpers.setFamilyHoliday(null);
+          state.theme = savedTheme;
+          [adminModal, document.getElementById('password-modal')].forEach(el => el.classList.add('hidden'));
+          if (errorEl) errorEl.classList.add('hidden');
+          helpers.resetState();
+          await sleep(30);
+        }
+      }
+
       if (__onlyFilter && __ranTests.size === 0) {
         throw new Error(`&only=${__params.get('only')} matched no test case`);
       }

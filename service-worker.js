@@ -1,4 +1,4 @@
-const CACHE_NAME = 'poke-chart-cache-v342';
+const CACHE_NAME = 'poke-chart-cache-v343';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -18,6 +18,7 @@ const ASSETS_TO_CACHE = [
   './audio.js',
   './modal_backdrop.js',
   './sparkles.js',
+  './holidays.js',
   './emoji_data.js',
   './particles.js',
   './icon.png',

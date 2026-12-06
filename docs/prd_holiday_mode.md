@@ -1,6 +1,6 @@
 # PRD: Holiday Mode (seasonal packs)
 
-**Status:** Phase 1 in progress (2026-12-06). Owner: crsjain.
+**Status:** Phase 1 built on `prototype/pokemon-badge-collection` (2026-12-06), not deployed yet. Owner: crsjain.
 **Mockups:** `holiday_mode_options.html` (round 1: backgrounds) and `holiday_sounds_v2.html`
 (round 2: sounds), both in Jetski conversation `aeedf794`.
 
@@ -42,8 +42,10 @@ A new **Holiday Mode 🎄** card in the Family pane, after Parent PIN:
   other text on the sky must stay readable (white with a dark drop, both themes). Grid cells stay
   solid white (UX Rule 13.6). Daily Total icons are unchanged (UX Rule 15).
 - **Snow:** a fixed, decorative layer *behind* the panels (never over tasks), `aria-hidden`, no taps.
-  It is hidden for `prefers-reduced-motion`, in idle mode (so the tablet can sleep) and during the
-  boot skeleton.
+  It is hidden for `prefers-reduced-motion` and during the boot skeleton. In idle mode (all
+  animation off so the tablet can sleep) the snowflakes hide; the garland and snowbank stay.
+  A glowing moon sits top-right on tablets and desktop; phones drop it (the wrapped title would
+  sit on it).
 - **Garland:** a row of softly twinkling lights along the top of the page, behind the title.
 - **Santa hat:** a small CSS/SVG hat on the partner sprite in the Trainer Card (and the Partner
   Showcase). Pure decoration.
@@ -74,14 +76,14 @@ A new **Holiday Mode 🎄** card in the Family pane, after Parent PIN:
 
 ## 5. Phases
 
-### Phase 1: Christmas (target: this week) — status: [ ] in progress
+### Phase 1: Christmas (target: this week) — status: [x] built, awaiting owner review + deploy
 
-- [ ] Family `holiday` field + transaction save (`firebase.js`), pushed through `familyMeta`.
-- [ ] Admin › Family › Holiday Mode card with the switch, inline error, immediate save.
-- [ ] `holidays.js`: pack registry (Christmas only), snow layer, holiday sounds.
-- [ ] Snowy Night skin for Pokémon and Princess, garland, Santa hat.
-- [ ] `localStorage` mirror applied before boot.
-- [ ] New regression test **TC153** (see §6). Full suite green. Cache bump.
+- [x] Family `holiday` field + transaction save (`firebase.js`), pushed through `familyMeta`.
+- [x] Admin › Family › Holiday Mode card with the switch, inline error, immediate save.
+- [x] `holidays.js`: pack registry (Christmas only), snow layer, holiday sounds.
+- [x] Snowy Night skin for Pokémon and Princess, garland, Santa hat.
+- [x] `localStorage` mirror applied before boot.
+- [x] New regression test **TC153** (see §6). Full suite green. Cache bump.
 
 ### Phase 2: Festive badge frame (target: by ~Dec 20)
 

@@ -27,6 +27,7 @@ import {
   deleteDoc,
   runTransaction
 } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
+import { buildHolidayToggle } from './holidays.js';
 
 // --- PLACEHOLDER CONFIGURATION ---
 // You will replace this object with your actual configuration keys from the Firebase Console.
@@ -195,12 +196,14 @@ export function subscribeToProfiles(callback, errorCallback) {
     // Family-wide fields that live on the doc itself, not in any child's state.
     // adminPassword is the Parent PIN's source of truth
     // (docs/prd_parent_pin_and_family_signin.md).
-    const familyMeta = { adminPassword: null };
+    const familyMeta = { adminPassword: null, holiday: null };
     if (docSnap.exists()) {
       const data = docSnap.data();
       if (typeof data.adminPassword === 'string' && data.adminPassword) {
         familyMeta.adminPassword = data.adminPassword;
       }
+      // Holiday Mode (docs/prd_holiday_mode.md): family-wide, not per child.
+      if (data.holiday && typeof data.holiday === 'object') familyMeta.holiday = data.holiday;
       if (data.profiles) {
         Object.keys(data.profiles).forEach((profileId) => {
           profiles.push({
@@ -414,6 +417,22 @@ export async function ensureFamilyPasscodeInCloud(value) {
     if (typeof current === 'string' && current) return false;
     tx.update(userDocRef, { adminPassword: value, updatedAt: new Date().toISOString() });
     return true;
+  });
+}
+
+// Holiday Mode switch (docs/prd_holiday_mode.md §4): doc-level
+// users/{uid}.holiday, updated in a transaction so two devices flipping it at
+// once can't drop each other's on/off window. Resolves the new value, or null
+// when this device isn't signed in (the switch then only applies locally).
+export async function saveFamilyHolidayToCloud(turnOn, today, pack = 'christmas') {
+  if (!currentFamilyUid) return null;
+  const userDocRef = doc(db, 'users', currentFamilyUid);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(userDocRef);
+    if (!snap.exists()) throw new Error('Family data not found');
+    const next = buildHolidayToggle(snap.data().holiday, turnOn, today, pack);
+    tx.update(userDocRef, { holiday: next, updatedAt: new Date().toISOString() });
+    return next;
   });
 }
 

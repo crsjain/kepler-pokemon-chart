@@ -27,6 +27,7 @@
    - skin-unicorn-checkbox: Unicorn heart / crown check-off skin
    - skin: SKIN LAYER: B + U1 tokens and kid-screen restyle; wins over everything above
    - skin-modals: SKIN LAYER: kid-facing modals in B / U1
+   - skin-holiday: SKIN LAYER: Holiday Mode (body[data-holiday]) sky, snow layer, Santa hat
 */
 
 /* @section tokens: base tokens (:root), page, celebration canvas */
@@ -9621,6 +9622,44 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
   white-space: normal;
 }
 
+/* Holiday Mode card (Admin › Family, docs/prd_holiday_mode.md) reuses the Settings
+   switch-row layout: label + help on the left, switch on the right. */
+#admin-modal #admin-holiday-card .adm-setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 24px;
+  padding: 4px 0 0;
+  margin: 0;
+  max-width: none;
+  min-height: 44px;
+}
+
+#admin-modal #admin-holiday-card .adm-setting-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+
+#admin-modal #admin-holiday-card .adm-setting-name {
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--adm-ink);
+  white-space: normal;
+}
+
+#admin-modal #admin-holiday-card .adm-setting-help {
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 600;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--adm-ink-2);
+  white-space: normal;
+}
+
 /* Chart style segmented control sits in the Look & Feel card, same width as the selects. */
 #admin-modal #admin-pane-today .admin-chart-style-row .admin-segmented {
   width: 236px;
@@ -10452,7 +10491,6 @@ body[data-theme] {
   --sk-cta-warm-lip: #d97706;
   --sk-cta-warm-ink: #1e293b;
   background: var(--sk-page-bg);
-  background-attachment: fixed;
 }
 
 /* ---- Frame: no outer charcoal frame; panels float on the sky ---- */
@@ -12311,3 +12349,172 @@ body[data-theme] #family-login-modal #login-submit-btn {
   box-shadow: 0 4px 0 #1d4ed8;
 }
 
+/* @section skin-holiday: SKIN LAYER: Holiday Mode (body[data-holiday]) sky, snow layer, Santa hat */
+/* docs/prd_holiday_mode.md. A layer on top of either theme: it swaps the sky and
+   title tokens, adds a decorative layer behind the panels, and a hat on the partner.
+   Grid cells, Daily Total icons and the check-off skin are untouched (UX Rules 13.6, 15). */
+body[data-theme][data-holiday="christmas"] {
+  --holiday-hat: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 52'><path d='M8 40 C 12 22 24 8 40 6 C 48 5 54 10 55 18 C 50 14 45 14 42 17 C 47 24 50 32 52 40 Z' fill='%23dc2626' stroke='%237f1d1d' stroke-width='2' stroke-linejoin='round'/><path d='M14 36 C 18 24 26 14 36 11' fill='none' stroke='%23f87171' stroke-width='3' stroke-linecap='round' opacity='0.7'/><circle cx='55' cy='19' r='5.5' fill='%23ffffff' stroke='%23cbd5e1' stroke-width='1.5'/><rect x='3' y='37' width='54' height='12' rx='6' fill='%23ffffff' stroke='%23cbd5e1' stroke-width='1.5'/></svg>");
+  --sk-page-bg:
+    radial-gradient(circle at 12% 18%, #fde68a 0 1.2px, transparent 2px),
+    radial-gradient(circle at 34% 8%, #ffffff 0 1px, transparent 2px),
+    radial-gradient(circle at 58% 22%, #fde68a 0 1.4px, transparent 2.2px),
+    radial-gradient(circle at 78% 12%, #ffffff 0 1px, transparent 2px),
+    radial-gradient(circle at 92% 30%, #ffffff 0 1.2px, transparent 2px),
+    radial-gradient(circle at 6% 42%, #ffffff 0 1px, transparent 2px),
+    radial-gradient(circle at 88% 9%, #fef9c3 0 30px, rgba(254, 249, 195, 0.22) 31px 46px, rgba(254, 249, 195, 0.08) 47px 70px, transparent 71px),
+    linear-gradient(180deg, #0b1d4a 0%, #1e3a8a 62%, #3b5bb5 100%);
+  --sk-title-fg: #ffffff;
+  --sk-title-shadow: 0 3px 0 #020617, 0 6px 16px rgba(2, 6, 23, 0.55);
+  --sk-sub-fg: #dbeafe;
+}
+
+body[data-theme="unicorn"][data-holiday="christmas"] {
+  --sk-page-bg:
+    radial-gradient(circle at 12% 18%, #fde68a 0 1.2px, transparent 2px),
+    radial-gradient(circle at 34% 8%, #ffffff 0 1px, transparent 2px),
+    radial-gradient(circle at 58% 22%, #fbcfe8 0 1.4px, transparent 2.2px),
+    radial-gradient(circle at 78% 12%, #ffffff 0 1px, transparent 2px),
+    radial-gradient(circle at 92% 30%, #fde68a 0 1.2px, transparent 2px),
+    radial-gradient(circle at 6% 42%, #ffffff 0 1px, transparent 2px),
+    radial-gradient(circle at 88% 9%, #fef9c3 0 30px, rgba(254, 249, 195, 0.22) 31px 46px, rgba(254, 249, 195, 0.08) 47px 70px, transparent 71px),
+    linear-gradient(180deg, #2e1065 0%, #6b21a8 62%, #a855f7 100%);
+  --sk-title-fg: #ffffff;
+  --sk-title-shadow: 0 3px 0 #3b0764, 0 6px 16px rgba(46, 16, 101, 0.6);
+  --sk-sub-fg: #f5d0fe;
+}
+
+/* Decorative layer (holidays.js): behind every panel (negative z-index paints under
+   in-flow content but over the page background), never tappable. */
+.holiday-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+body:not([data-holiday]) .holiday-layer,
+body.app-booting .holiday-layer {
+  display: none;
+}
+
+/* Idle mode stops every animation so the tablet can sleep: the snow stops falling
+   (and would sit off-screen), the garland and snowbank stay. */
+body.idle-mode .holiday-flake {
+  display: none;
+}
+
+.holiday-garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 30px;
+}
+
+.holiday-wire {
+  fill: none;
+  stroke: #14532d;
+  stroke-width: 2;
+}
+
+.holiday-bulb {
+  animation: holiday-twinkle 1.8s ease-in-out infinite;
+}
+
+.holiday-bulb-0 { fill: #ef4444; }
+.holiday-bulb-1 { fill: #22c55e; animation-delay: 0.45s; }
+.holiday-bulb-2 { fill: #facc15; animation-delay: 0.9s; }
+.holiday-bulb-3 { fill: #60a5fa; animation-delay: 1.35s; }
+
+@keyframes holiday-twinkle {
+  50% { opacity: 0.35; }
+}
+
+.holiday-flake {
+  position: absolute;
+  top: -20px;
+  left: var(--x);
+  font-size: var(--s);
+  line-height: 1;
+  color: #ffffff;
+  opacity: 0.85;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.6);
+  animation: holiday-fall var(--t) linear var(--d) infinite;
+  will-change: transform;
+}
+
+@keyframes holiday-fall {
+  to { transform: translate3d(var(--dx), calc(100vh + 40px), 0); }
+}
+
+.holiday-snowbank {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -30px;
+  height: 70px;
+  background: #f1f5f9;
+  border-radius: 50% 50% 0 0;
+  box-shadow: 0 -4px 18px rgba(255, 255, 255, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holiday-flake,
+  .holiday-bulb {
+    animation: none;
+  }
+
+  .holiday-flake {
+    display: none;
+  }
+}
+
+/* Santa hat on the partner (Trainer Card and Partner Showcase). Not during the boot
+   skeleton, which owns the sprite wrapper's ::before. */
+body[data-holiday="christmas"]:not(.app-booting) .trainer-card .pokemon-sprite-wrapper::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  top: -16px;
+  left: -12px;
+  width: 46px;
+  height: 40px;
+  background: var(--holiday-hat) center / contain no-repeat;
+  transform: rotate(-20deg);
+  pointer-events: none;
+}
+
+body[data-holiday="christmas"] .showcase-sprite-stage::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: 6px;
+  left: 18px;
+  width: 92px;
+  height: 80px;
+  background: var(--holiday-hat) center / contain no-repeat;
+  transform: rotate(-20deg);
+  pointer-events: none;
+}
+
+/* Phones: the title wraps to two lines and would sit on the pale moon, so the moon
+   is dropped there (the night gradient and stars stay). */
+@media (max-width: 767px) {
+  body[data-theme][data-holiday="christmas"] {
+    --sk-page-bg:
+      radial-gradient(circle at 12% 18%, #fde68a 0 1.2px, transparent 2px),
+      radial-gradient(circle at 78% 12%, #ffffff 0 1px, transparent 2px),
+      radial-gradient(circle at 92% 30%, #ffffff 0 1.2px, transparent 2px),
+      linear-gradient(180deg, #0b1d4a 0%, #1e3a8a 62%, #3b5bb5 100%);
+  }
+
+  body[data-theme="unicorn"][data-holiday="christmas"] {
+    --sk-page-bg:
+      radial-gradient(circle at 12% 18%, #fde68a 0 1.2px, transparent 2px),
+      radial-gradient(circle at 78% 12%, #ffffff 0 1px, transparent 2px),
+      radial-gradient(circle at 92% 30%, #fde68a 0 1.2px, transparent 2px),
+      linear-gradient(180deg, #2e1065 0%, #6b21a8 62%, #a855f7 100%);
+  }
+}
