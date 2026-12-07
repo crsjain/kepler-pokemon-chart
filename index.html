@@ -8,28 +8,28 @@
   <meta name="theme-color" content="#2a71d0">
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="icon" href="icon.png" type="image/png">
-  <link rel="stylesheet" href="style.css?v=11.95">
+  <link rel="stylesheet" href="style.css?v=11.96">
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Fredoka+One&family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
   <script type="importmap">
   {
     "imports": {
-      "./app.js": "./app.js?v=11.95",
-      "./state.js": "./state.js?v=11.95",
-      "./firebase.js": "./firebase.js?v=11.95",
-      "./migrations.js": "./migrations.js?v=11.95",
-      "./vault.js": "./vault.js?v=11.95",
-      "./badges.js": "./badges.js?v=11.95",
-      "./shop.js": "./shop.js?v=11.95",
-      "./guide.js": "./guide.js?v=11.95",
-      "./pokemon_data.js": "./pokemon_data.js?v=11.95",
-      "./date_utils.js": "./date_utils.js?v=11.95",
-      "./admin.js": "./admin.js?v=11.95",
-      "./rewards_admin.js": "./rewards_admin.js?v=11.95",
-      "./audio.js": "./audio.js?v=11.95",
-      "./modal_backdrop.js": "./modal_backdrop.js?v=11.95",
-      "./sparkles.js": "./sparkles.js?v=11.95",
-      "./holidays.js": "./holidays.js?v=11.95",
-      "./emoji_data.js": "./emoji_data.js?v=11.95"
+      "./app.js": "./app.js?v=11.96",
+      "./state.js": "./state.js?v=11.96",
+      "./firebase.js": "./firebase.js?v=11.96",
+      "./migrations.js": "./migrations.js?v=11.96",
+      "./vault.js": "./vault.js?v=11.96",
+      "./badges.js": "./badges.js?v=11.96",
+      "./shop.js": "./shop.js?v=11.96",
+      "./guide.js": "./guide.js?v=11.96",
+      "./pokemon_data.js": "./pokemon_data.js?v=11.96",
+      "./date_utils.js": "./date_utils.js?v=11.96",
+      "./admin.js": "./admin.js?v=11.96",
+      "./rewards_admin.js": "./rewards_admin.js?v=11.96",
+      "./audio.js": "./audio.js?v=11.96",
+      "./modal_backdrop.js": "./modal_backdrop.js?v=11.96",
+      "./sparkles.js": "./sparkles.js?v=11.96",
+      "./holidays.js": "./holidays.js?v=11.96",
+      "./emoji_data.js": "./emoji_data.js?v=11.96"
     }
   }
   </script>
@@ -912,6 +912,21 @@
                 <button id="admin-award-last-week-btn" class="pixel-btn adm-secondary" aria-describedby="admin-award-last-week-help">🏅 Give badge</button>
               </div>
             </div>
+            <!-- Refund the last Shop adoption (owner 2026-12-07: a duplicate Xerneas). Stars return to the Vault; XP moves to a partner the parent picks. -->
+            <div id="admin-partner-card" class="admin-action-group adm-card">
+              <div class="adm-card-head">
+                <span class="adm-eyebrow" data-admin-scope-eyebrow="child">This child</span>
+                <span class="adm-saved-status" data-admin-saved-status role="status" aria-live="polite"></span>
+              </div>
+              <h4>Partner Pokémon</h4>
+              <div id="admin-refund-partner-row" class="admin-option-row adm-row adm-setting-row adm-setting-action">
+                <span class="adm-setting-label">
+                  <span class="adm-setting-name">Refund the last adoption</span>
+                  <span id="admin-refund-partner-help" class="adm-setting-help">Undo the most recent Shop adoption. The stars go back to the Vault; any XP it earned moves to a partner you choose.</span>
+                </span>
+                <button id="admin-refund-partner-btn" class="pixel-btn adm-secondary" aria-describedby="admin-refund-partner-help">↩️ Refund</button>
+              </div>
+            </div>
             <div class="admin-action-group adm-card">
               <div class="adm-card-head">
                 <span class="adm-eyebrow" data-admin-scope-eyebrow="child">This child</span>
@@ -1415,7 +1430,7 @@
   </div>
 
   <script src="particles.js?v=10.8"></script>
-  <script type="module" src="app.js?v=11.95" onerror="window.onerror('Failed to load application script module. Please verify that the local web server is running and refresh.', this.src, 0, 0)"></script>
+  <script type="module" src="app.js?v=11.96" onerror="window.onerror('Failed to load application script module. Please verify that the local web server is running and refresh.', this.src, 0, 0)"></script>
   <!-- Global Star Tooltip (Fixed to Viewport to prevent clipping) -->
   <div id="global-star-tooltip" class="global-star-tooltip hidden"></div>
 

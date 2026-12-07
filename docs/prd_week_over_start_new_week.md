@@ -86,12 +86,12 @@ Day switching in scenarios 2–3 works the same as today. With `lockPastDays` on
   - No horizontal scroll at ≥ 768px (Rule 13 §C).
   - **Phones (≤ 520px):** `◀ Prev`, the date and `Next ▶` stay on one row and the pill drops to its own centred row underneath. This uses `.week-nav-center { display: contents }` plus a `::after` line break, applied only while the pill is visible (`:has(.start-week-pill:not(.hidden))`). The label never wraps.
 - **Tap:** opens the **"Start New Training Week?"** dialog (owner decision Q3), not the plain "Reset Week Grid? 📅".
-  - The auto prompt and the header pill share one function, `openStartNewWeekConfirm()`, extracted from `maybePromptNewWeek()`.
+  - The header pill opens `openStartNewWeekConfirm()`. Until 2026-12-07 the automatic prompt (`maybePromptNewWeek()`, at profile load / 60 s tick / wake) opened the same dialog by itself.
   - The dialog keeps:
     - the *"Missed a check last week? Tap Not Yet and finish it first"* nudge
     - the Week N / Mega-cycle framing
     - the **Carry over exceptions** checkbox
-  - The auto prompt keeps its once-per-child-per-week-per-session rule. The pill always opens the dialog.
+  - **Automatic prompt removed (owner 2026-12-07):** the kids tapped `Let's Go! 🚀` before reading it, archiving an unfinished week that a parent then had to repair with Fix last week. Nothing opens by itself any more; `maybePromptNewWeek()` is a no-op kept for the test seam. A new week starts only from a deliberate tap on the 🚀 pill (still ungated, owner's choice) or Admin › Tonight's Check-in. A pill tap held by the wake-up check (§9) still opens the dialog once the check finishes. TC45, TC121 and TC147 were updated.
 
 ### 4.3 Back to Today
 - Shows only when the viewed week has a `SELECTABLE_TODAY` column, and a non-today day is active.

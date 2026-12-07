@@ -7426,6 +7426,122 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
   z-index: 170000;
 }
 
+/* ---- Refund the last adoption (Admin › Settings › Partner Pokémon) -------
+   Confirm shows the partner's art on the hero card and, when it has XP, a
+   flat select naming the partner that inherits it. Rule 8: no inline styles. */
+#confirm-modal[data-surface="admin"] .refund-hero-art {
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 6px;
+  object-fit: contain;
+  image-rendering: auto;
+  filter: drop-shadow(0 2px 0 rgba(30, 41, 59, 0.15));
+}
+
+#confirm-modal[data-surface="admin"] .confirm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 4px;
+  text-align: left;
+}
+
+#confirm-modal[data-surface="admin"] .confirm-field-label {
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--adm-ink);
+}
+
+#confirm-modal[data-surface="admin"] .confirm-field .pixel-select {
+  width: 100%;
+  margin: 0;
+  min-height: 44px;
+  font-size: 0.95rem;
+  color: var(--adm-ink);
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-field-line);
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+/* Recipient preview: picture + "LV 2 · 10 XP → LV 3 · 45 XP", live as the
+   select changes, so the parent can see the XP land before confirming. */
+#confirm-modal[data-surface="admin"] .refund-xp-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--adm-canvas);
+  border: 1px solid var(--adm-line);
+  border-radius: 10px;
+}
+
+#confirm-modal[data-surface="admin"] .refund-xp-art {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+#confirm-modal[data-surface="admin"] .refund-xp-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-family: 'Quicksand', sans-serif;
+  color: var(--adm-ink);
+}
+
+#confirm-modal[data-surface="admin"] .refund-xp-name {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+#confirm-modal[data-surface="admin"] .refund-xp-change,
+.notif-modal.refund-notice .notif-desc {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#confirm-modal[data-surface="admin"] .refund-xp-before,
+.notif-modal.refund-notice .refund-xp-before {
+  color: var(--adm-ink-2, #475569);
+}
+
+#confirm-modal[data-surface="admin"] .refund-xp-arrow {
+  color: var(--adm-primary);
+  font-weight: 700;
+  margin: 0 2px;
+}
+
+#confirm-modal[data-surface="admin"] .refund-xp-after {
+  color: var(--adm-primary-pressed);
+}
+
+#confirm-modal[data-surface="admin"] .refund-xp-evolve {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--adm-success);
+}
+
+#confirm-modal[data-surface="admin"] .refund-xp-none {
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--adm-ink-2);
+}
+
+.notif-modal.refund-notice .notif-img {
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+}
+
 /* ---- Button variants (≤1 primary per card; red only in danger) ---------- */
 .pixel-btn.adm-primary,
 .pixel-btn.adm-secondary,

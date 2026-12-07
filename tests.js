@@ -4,6 +4,7 @@ import { saveState, rollNewWeeklyBadge, getDefaultStateTemplate, DAYS, getTaskRe
 import { getSunday, formatLocalDate, getDateOfColumn, getWeekStart, getLocalDate, getHistoricalWeekIntervals, getFormattedDateRange, getWeekColumnStates, getColumnState } from './date_utils.js';
 import { runMigrations } from './migrations.js';
 import { POKEMON_TYPES, LEGENDARY_POKEMON_IDS, getPokemonName, POKEMON_MAP, EVOLUTIONS, EVOLVED_POKEMON_IDS, getPokemonCost } from './pokemon_data.js';
+import { getLastPurchasedPartner, getPartnerTotalXp, grantXpToPartner, previewXpGrant, refundLastPurchase, getOwnedPokemonCount } from './shop.js';
 
 function getGridKey(dayIndex, taskId) {
   return `${getDateOfColumn(window.__app_state__.weekStartDate, dayIndex)}-${taskId}`;
@@ -3554,19 +3555,24 @@ async function runSuite() {
         helpers.selectProfile(profileId);
         await sleep(800); // Increased wait for snapshot load
 
-        // The week is over, so the new-week prompt opens (it replaced the old
-        // "New Week Training! 📅" notice, owner 2026-10-20).
+        // The week is over, but nothing pops up by itself (owner 2026-12-07: the
+        // kids tapped Let's Go! before reading it). The 🚀 Start New Week pill
+        // under the dates is the way to start the new week.
         const confirmModalEl = document.getElementById('confirm-modal');
-        assert(!confirmModalEl.classList.contains('hidden'), `New-week prompt should be displayed when the active week is over (open: ${[...document.querySelectorAll('.modal:not(.hidden)')].map(m => m.id || m.className).join(', ')})`);
-        assert(document.getElementById('confirm-title').textContent === "Start New Training Week? 📅", "Prompt title should match");
-        assert(confirmModalEl.textContent.includes('A new week has started!') && confirmModalEl.textContent.includes('Not Yet'),
-          "Unwon week: the prompt explains a new week started and offers Not Yet to finish last week first");
+        assert(confirmModalEl.classList.contains('hidden'), `No automatic new-week prompt when the active week is over (open: ${[...document.querySelectorAll('.modal:not(.hidden)')].map(m => m.id || m.className).join(', ')})`);
+        assert(helpers.maybePromptNewWeek() === false && confirmModalEl.classList.contains('hidden'), "The periodic check never opens the prompt either");
+        const startPill = document.getElementById('reset-btn');
+        assert(startPill && !startPill.classList.contains('hidden') && startPill.textContent.includes('Start New Week'), "The 🚀 Start New Week pill is offered instead");
 
-        // Not Yet keeps the old week (nothing reset) and the prompt does not repeat this session.
+        // Tapping the pill opens the dialog; Not Yet keeps the old week (nothing reset).
+        startPill.click();
+        await sleep(100);
+        assert(!confirmModalEl.classList.contains('hidden') && document.getElementById('confirm-title').textContent === "Start New Training Week? 📅", "The pill opens Start New Training Week?");
+        assert(confirmModalEl.textContent.includes('A new week has started!') && confirmModalEl.textContent.includes('Not Yet'),
+          "Unwon week: the dialog explains a new week started and offers Not Yet to finish last week first");
         document.getElementById('confirm-no-btn').click();
         await sleep(100);
-        assert(confirmModalEl.classList.contains('hidden') && window.__app_state__.weekStartDate === '2026-07-27', "Not Yet closes the prompt without resetting");
-        assert(helpers.maybePromptNewWeek() === false, "The prompt is offered once per week per session");
+        assert(confirmModalEl.classList.contains('hidden') && window.__app_state__.weekStartDate === '2026-07-27', "Not Yet closes the dialog without resetting");
         helpers.resetNewWeekPrompt();
 
         // Restore Date
@@ -11322,10 +11328,11 @@ async function runSuite() {
         assert(weeklyInput.maxLength === 60 && megaInput.maxLength === 60, "Both new-reward boxes have maxlength 60");
       }
 
-      // 121. "Start New Training Week?" never follows a weekly win; it appears only
-      //      once the active week is over (owner 2026-10-20).
+      // 121. "Start New Training Week?" never follows a weekly win, and since
+      //      2026-12-07 never opens by itself at all; once the week is over the
+      //      🚀 pill opens it (a won 4th week offers the new Mega cycle).
       if (__shouldRun('121')) {
-        console.log("Running Test Case 121: New-week prompt only after the week ends, never right after a win...");
+        console.log("Running Test Case 121: New-week dialog never opens by itself; the pill opens it after the week ends...");
         const helpers = window.__test_helpers__;
         helpers.resetState();
         await sleep(30);
@@ -11351,21 +11358,21 @@ async function runSuite() {
           document.querySelectorAll('.notif-modal').forEach(el => el.remove());
           assert(helpers.maybePromptNewWeek() === false && confirmEl.classList.contains('hidden'), "Mid-week (even after a win) the new-week prompt stays away");
 
-          // Once the next week has begun, the prompt appears; a won 4th week offers the new Mega cycle.
+          // Once the next week has begun, still no automatic prompt (owner 2026-12-07);
+          // the pill's dialog offers the new Mega cycle for a won 4th week.
           const back = new Date(state.weekStartDate + 'T00:00:00');
           back.setDate(back.getDate() - 7);
           state.weekStartDate = `${back.getFullYear()}-${String(back.getMonth() + 1).padStart(2, '0')}-${String(back.getDate()).padStart(2, '0')}`;
           state.weeklyClaimed = true;
           state.megaWeeks = 3;
-          // Leftover dialogs from earlier cases (e.g. Level Up) would block it: the prompt never stacks.
           document.querySelectorAll('.modal:not(.hidden)').forEach(m => m.classList.add('hidden'));
-          const openBefore = [...document.querySelectorAll('.modal:not(.hidden)')].map(m => m.id || m.className).join(', ');
-          const prompted = helpers.maybePromptNewWeek();
-          assert(prompted === true && !confirmEl.classList.contains('hidden'), `After the week ends the prompt opens (week ${state.weekStartDate}, pending ${state.pendingWeekStartDate}, open: ${openBefore})`);
+          assert(helpers.isNewWeekDue() === true, "The week is over");
+          assert(helpers.maybePromptNewWeek() === false && confirmEl.classList.contains('hidden'), "After the week ends nothing pops up by itself");
+          assert(helpers.openStartNewWeekConfirm() === true && !confirmEl.classList.contains('hidden'), `The pill's dialog opens on request (week ${state.weekStartDate})`);
           assert(document.getElementById('confirm-title').textContent === 'Start New Mega Cycle? 👑', "A won 4th week offers the new Mega cycle");
           document.getElementById('confirm-no-btn').click();
           await sleep(30);
-          assert(helpers.maybePromptNewWeek() === false, "Not Yet: no repeat prompt this session");
+          assert(confirmEl.classList.contains('hidden') && state.megaWeeks === 3, "Not Yet changes nothing");
         } finally {
           helpers.resetNewWeekPrompt();
           confirmEl.classList.add('hidden');
@@ -13973,12 +13980,16 @@ async function runSuite() {
           helpers.setActiveProfileId('kepler_test');
           assert(!!indicator && indicator.classList.contains('hidden') && indicator.getAttribute('role') === 'status', "Sync pill exists, hidden, announced politely");
 
-          // 1. A short glance away never asks the cloud and never waits.
+          // 1. A short glance away never asks the cloud and never waits. Nothing pops
+          //    up by itself (owner 2026-12-07); a pill tap opens the dialog at once.
           makeStaleTablet('T1');
           helpers.setFetchProfileFromServerMock(() => { fetchCalls++; return Promise.resolve(null); });
           helpers.handleVisibleAfterHidden(5000);
           assert(fetchCalls === 0 && helpers.isCloudFreshnessCheckPending() === false, "Hidden 5 s: no freshness check");
-          assert(!confirmModalEl.classList.contains('hidden'), "Hidden 5 s: Start New Week prompt shows at once");
+          assert(confirmModalEl.classList.contains('hidden'), "Hidden 5 s: no automatic Start New Week prompt");
+          pill.click();
+          await sleep(20);
+          assert(!confirmModalEl.classList.contains('hidden'), "Hidden 5 s: a pill tap opens Start New Week at once");
           clearScreen();
 
           // 2. Slept through the phone starting the week: the newer cloud copy loads
@@ -14013,16 +14024,19 @@ async function runSuite() {
           assert(confirmModalEl.classList.contains('hidden'), "No Start New Week prompt: the week was already started");
           assert(indicator.classList.contains('hidden'), "Sync pill hides afterwards");
 
-          // 3. Same cloud copy: nothing reloads; the held prompt then shows. A quick
-          //    answer never flashes the sync pill.
+          // 3. Same cloud copy: nothing reloads; still no automatic prompt, and a pill
+          //    tap opens it. A quick answer never flashes the sync pill.
           makeStaleTablet('T3');
           const sameCopy = JSON.parse(JSON.stringify(state));
           helpers.setFetchProfileFromServerMock(() => Promise.resolve({ state: sameCopy, updatedAt: 'T3' }));
           helpers.handleVisibleAfterHidden(60 * 1000);
           await sleep(40);
           assert(helpers.isCloudFreshnessCheckPending() === false && state.weekStartDate === endedWeek, "Same copy: state kept");
-          assert(!confirmModalEl.classList.contains('hidden'), "Same copy: Start New Week prompt shows after the check");
+          assert(confirmModalEl.classList.contains('hidden'), "Same copy: no automatic Start New Week prompt after the check");
           assert(indicator.classList.contains('hidden'), "Quick check: sync pill never shown");
+          pill.click();
+          await sleep(20);
+          assert(!confirmModalEl.classList.contains('hidden'), "Same copy: a pill tap opens Start New Week");
 
           // 4. A prompt left open across a sleep: the phone started the week meanwhile.
           //    Let's Go! changes nothing and says so.
@@ -14076,12 +14090,27 @@ async function runSuite() {
           assert(helpers.isCloudFreshnessCheckPending() === false, "PIN accepted: the hold lifts for this start");
           assert(!confirmModalEl.classList.contains('hidden') && confirmModalEl.textContent.includes('Start New Training Week'), "The normal Start New Week dialog opens");
           clearScreen();
-          // Back online later: a fresh check runs as usual.
+          // Back online later: a fresh check runs as usual; still nothing pops up by
+          // itself, but a pill tap held during the check opens the dialog afterwards.
+          // The "stays in flight" mock above never resolves; its 100 ms timeout fires
+          // later and would consume a held tap, so let it settle first (real time:
+          // sleep() is scaled in headless runs).
+          await new Promise(r => setTimeout(r, 160));
           makeStaleTablet('T5');
           const sameCopy5 = JSON.parse(JSON.stringify(state));
           helpers.setFetchProfileFromServerMock(() => Promise.resolve({ state: sameCopy5, updatedAt: 'T5' }));
           await helpers.runCloudFreshnessCheck('online');
-          assert(helpers.isCloudFreshnessCheckPending() === false && !confirmModalEl.classList.contains('hidden'), "Back online: held prompt shows");
+          assert(helpers.isCloudFreshnessCheckPending() === false && confirmModalEl.classList.contains('hidden'), "Back online: no automatic prompt");
+          makeStaleTablet('T5');
+          let release5;
+          helpers.setFetchProfileFromServerMock(() => new Promise(resolve => { release5 = () => resolve({ state: JSON.parse(JSON.stringify(sameCopy5)), updatedAt: 'T5' }); }));
+          helpers.handleVisibleAfterHidden(60 * 1000);
+          pill.click();
+          await sleep(20);
+          assert(confirmModalEl.classList.contains('hidden'), "Pill tap during the check is held");
+          release5();
+          await sleep(60);
+          assert(helpers.isCloudFreshnessCheckPending() === false && !confirmModalEl.classList.contains('hidden'), "Held pill tap opens Start New Week once the check finishes");
         } finally {
           helpers.setFetchProfileFromServerMock(null);
           helpers.setFreshnessTimeoutMock(null);
@@ -14955,6 +14984,141 @@ async function runSuite() {
           state.theme = savedTheme;
           [adminModal, document.getElementById('password-modal')].forEach(el => el.classList.add('hidden'));
           if (errorEl) errorEl.classList.add('hidden');
+          helpers.resetState();
+          await sleep(30);
+        }
+      }
+
+      // 154. Refund the last Shop adoption from Admin › Settings › Partner Pokémon
+      //      (owner 2026-12-07: Lyra adopted Xerneas twice). Stars return to the
+      //      Vault; the parent picks which partner inherits the XP.
+      if (__shouldRun('154')) {
+        console.log("Running Test Case 154: Refund the last adopted Pokémon (stars back, XP moved to a chosen partner)...");
+        const helpers = window.__test_helpers__;
+        helpers.resetState();
+        await sleep(30);
+        const state = window.__app_state__;
+        const isOpen = el => !el.classList.contains('hidden');
+        const adminModal = document.getElementById('admin-modal');
+        const confirmModal = document.getElementById('confirm-modal');
+        const btn = document.getElementById('admin-refund-partner-btn');
+        const help = document.getElementById('admin-refund-partner-help');
+        const openSettings = async () => {
+          document.getElementById('admin-btn').click();
+          await sleep(30);
+          document.getElementById('password-input').value = 'zxcv';
+          document.getElementById('password-submit-btn').click();
+          await sleep(30);
+          document.getElementById('admin-tab-today').click();
+          await sleep(20);
+        };
+        const closeAdmin = async () => {
+          document.getElementById('close-admin-modal-btn').click();
+          await sleep(30);
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+        };
+        const XERNEAS_A = '716_1764979200000'; // older
+        const XERNEAS_B = '716_1765065600000'; // newer: the accidental duplicate
+        try {
+          helpers.setFamilyPasscode(null);
+          // 1. Only starters: nothing to refund, the button is disabled and says why.
+          assert(getLastPurchasedPartner() === null, "Starters (plain keys) are never a purchase");
+          await openSettings();
+          assert(btn && btn.closest('#admin-partner-card') && btn.closest('#admin-pane-today'), "The Refund button lives in Settings › Partner Pokémon");
+          assert(btn.classList.contains('adm-secondary') && btn.disabled, "Disabled tonal-blue button when there is nothing to refund");
+          assert(/Nothing to refund/.test(help.textContent), "Help explains that only Shop adoptions can be refunded");
+          await closeAdmin();
+
+          // 2. Two Xerneas adoptions; the newer one has been trained to Lv 2 + 30 XP.
+          state.partnersData[XERNEAS_A] = { familyId: '716', level: 1, xp: 0, stageId: '716' };
+          state.partnersData[XERNEAS_B] = { familyId: '716', level: 2, xp: 30, stageId: '716' };
+          state.activePartnerInstanceId = XERNEAS_B;
+          state.partnerFamily = '716';
+          state.starVault.totalTraded = 30;
+          helpers.saveState();
+          const last = getLastPurchasedPartner();
+          assert(last && last.instanceId === XERNEAS_B && last.cost === 15 && last.familyId === '716', "The newest timestamp is the last purchase (a 15 ⭐ legendary)");
+          assert(getPartnerTotalXp(last.pData) === 130, "Lv 2 + 30 XP is 130 XP in total");
+          assert(getOwnedPokemonCount('716') === 2, "The Shop counts Xerneas as caught twice");
+
+          // 3. Admin shows it; the confirm names it and offers the other partners for the XP.
+          await openSettings();
+          assert(!btn.disabled && btn.textContent === '↩️ Refund Xerneas', `Button names the last adoption (got '${btn.textContent}')`);
+          assert(/Xerneas on .* for 15 ⭐/.test(help.textContent) && /130 XP/.test(help.textContent), `Help names the price, date and XP (got '${help.textContent}')`);
+          btn.click();
+          await sleep(30);
+          assert(isOpen(confirmModal) && confirmModal.getAttribute('data-surface') === 'admin', "An Admin-styled confirm opens");
+          assert(document.getElementById('confirm-title').textContent === 'Refund Xerneas? ↩️', "Confirm title names the Pokémon");
+          assert(confirmModal.querySelector('.refund-hero-art'), "The hero card shows its artwork");
+          let select = document.getElementById('refund-xp-target');
+          assert(!!select, "With XP to move, a partner select is offered");
+          const values = [...select.options].map(o => o.value);
+          assert(!values.includes(XERNEAS_B) && values.includes(XERNEAS_A) && values.includes('172') && values[values.length - 1] === '', "Options: every other partner, plus 'Nobody — let the XP go' last");
+          assert(!confirmModal.querySelector('[style]'), "No inline styles in the confirm (Rule 8)");
+          // Recipient preview: picture + before → after, live as the pick changes (owner 2026-12-07).
+          let preview = document.getElementById('refund-xp-preview');
+          assert(!!preview && preview.querySelector('.refund-xp-art'), "A preview row with the recipient's picture sits under the select");
+          select.value = '172';
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          assert(preview.textContent.includes('Pikachu') && preview.querySelector('.refund-xp-before').textContent === 'LV 1 · 0 XP' && preview.querySelector('.refund-xp-after').textContent === 'LV 2 · 30 XP',
+            `Preview shows Pikachu LV 1 · 0 XP → LV 2 · 30 XP (got '${preview.textContent.trim()}')`);
+          assert(!preview.querySelector('.refund-xp-evolve'), "No evolution hint when the stage doesn't change");
+          select.value = '';
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          assert(preview.querySelector('.refund-xp-none') && /let go/.test(preview.textContent), "'Nobody' previews the XP being let go");
+          select.value = '172';
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          assert(document.getElementById('confirm-yes-btn').textContent === '↩️ Refund 15 ⭐' && document.getElementById('confirm-no-btn').textContent === 'Keep it', "Buttons: '↩️ Refund 15 ⭐' / 'Keep it'");
+          document.getElementById('confirm-no-btn').click();
+          await sleep(20);
+          assert(state.partnersData[XERNEAS_B] && state.starVault.totalTraded === 30, "Keep it changes nothing");
+
+          // 4. Refund, moving the 130 XP to the starter Pikachu (Lv 1, 0 XP).
+          btn.click();
+          await sleep(30);
+          select = document.getElementById('refund-xp-target');
+          select.value = '172';
+          document.getElementById('confirm-yes-btn').click();
+          await sleep(60);
+          assert(!state.partnersData[XERNEAS_B] && state.partnersData[XERNEAS_A], "The newer Xerneas is gone; the older one stays");
+          assert(state.starVault.totalTraded === 15, `15 ⭐ returned to the Vault (totalTraded ${state.starVault.totalTraded})`);
+          assert(state.partnersData['172'].level === 2 && state.partnersData['172'].xp === 30, `Pikachu inherited the 130 XP → Lv 2 + 30 (got Lv ${state.partnersData['172'].level} + ${state.partnersData['172'].xp})`);
+          assert(state.activePartnerInstanceId === '172' && state.partnerFamily === '172', "The active partner moved to the XP target");
+          assert(getOwnedPokemonCount('716') === 1, "The Shop now counts Xerneas once");
+          const notice = [...document.querySelectorAll('.notif-modal')].find(m => m.textContent.includes('Refunded'));
+          assert(notice && notice.textContent.includes('130 XP') && notice.textContent.includes('Pikachu'), "A notice confirms the stars and where the XP went");
+          assert(notice.querySelector('.notif-img') && notice.querySelector('.refund-xp-before').textContent === 'LV 1 · 0 XP' && /LV 2 · 30 XP/.test(notice.textContent), "The notice shows the recipient's picture and LV 1 · 0 XP → LV 2 · 30 XP");
+          notice.querySelector('.notif-close-btn').click();
+          await sleep(20);
+          assert(isOpen(adminModal) && !btn.disabled && btn.textContent === '↩️ Refund Xerneas', "Admin stays open and the button moves on to the older Xerneas");
+
+          // 5. The older Xerneas has no XP: no select, and the sub-line says so.
+          btn.click();
+          await sleep(30);
+          assert(!document.getElementById('refund-xp-target') && /no XP yet/.test(confirmModal.textContent), "Without XP there is no partner select");
+          document.getElementById('confirm-yes-btn').click();
+          await sleep(60);
+          assert(!state.partnersData[XERNEAS_A] && state.starVault.totalTraded === 0 && getOwnedPokemonCount('716') === 0, "Second refund: no Xerneas left, all 30 ⭐ back");
+          assert(btn.disabled, "Nothing left to refund: the button disables again");
+          await closeAdmin();
+
+          // 6. Pure helpers: XP crosses levels and settles the stage; 'Nobody' drops it;
+          //    a refund can never push totalTraded below zero.
+          state.partnersData['4'] = { familyId: '4', level: 1, xp: 0, stageId: '4' };
+          const peek = previewXpGrant('4', 650);
+          assert(peek && peek.level === 7 && peek.xp === 50 && peek.stageId === '5' && peek.evolves === true && state.partnersData['4'].level === 1, "previewXpGrant predicts Lv 7 + 50 and the Charmeleon evolution without touching state");
+          assert(grantXpToPartner('4', 650) === true, "grantXpToPartner accepts a partner");
+          assert(state.partnersData['4'].level === 7 && state.partnersData['4'].xp === 50 && state.partnersData['4'].stageId === '5', `650 XP: Charmander → Lv 7 + 50, evolved to Charmeleon (got Lv ${state.partnersData['4'].level}, stage ${state.partnersData['4'].stageId})`);
+          assert(grantXpToPartner('nope', 10) === false && grantXpToPartner('4', 0) === false, "Unknown partner or zero XP: no-op");
+          state.partnersData['1_1765152000000'] = { familyId: '1', level: 3, xp: 0, stageId: '1' };
+          state.starVault.totalTraded = 2;
+          const result = refundLastPurchase('');
+          assert(result && result.xpMoved === 0 && result.xpTargetInstanceId === null && !state.partnersData['1_1765152000000'], "'Nobody' refunds without moving XP");
+          assert(state.starVault.totalTraded === 0, "totalTraded is clamped at zero");
+          assert(refundLastPurchase('172') === null, "No purchase left: refund returns null");
+        } finally {
+          document.querySelectorAll('.notif-modal').forEach(el => el.remove());
+          [confirmModal, adminModal, document.getElementById('password-modal')].forEach(el => el.classList.add('hidden'));
           helpers.resetState();
           await sleep(30);
         }

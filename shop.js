@@ -1,5 +1,5 @@
-import { state, saveState } from './state.js';
-import { POKEMON_MAP, EVOLUTIONS, getPokemonName, getPokemonShortName, EVOLVED_POKEMON_IDS, POKEMON_TYPES, LEGENDARY_POKEMON_IDS, RARE_POKEMON_IDS, getPokemonCost, isBuyablePokemonId, getArtworkUrl, getFirstStageId } from './pokemon_data.js';
+import { state, saveState, XP_LEVEL_THRESHOLD } from './state.js';
+import { POKEMON_MAP, EVOLUTIONS, getPokemonName, getPokemonShortName, EVOLVED_POKEMON_IDS, POKEMON_TYPES, LEGENDARY_POKEMON_IDS, RARE_POKEMON_IDS, getPokemonCost, isBuyablePokemonId, getArtworkUrl, getFirstStageId, resolveStageId } from './pokemon_data.js';
 
 import { playSound } from './audio.js';
 import { bindBackdropDismiss } from './modal_backdrop.js';
@@ -164,6 +164,121 @@ export function getOwnedPokemonCount(pokemonId) {
     }
   });
   return count;
+}
+
+/* ---------------------------------------------------------------------------
+ * Refund the last adoption (Admin › Settings › Partner Pokémon, owner 2026-12-07:
+ * Lyra adopted Xerneas twice by accident).
+ *
+ * Shop purchases are keyed `${pokemonId}_${Date.now()}` (triggerUnlockFlow), so
+ * the newest timestamp is the last purchase. Starters have plain keys ('172',
+ * '4', …) and are never refundable. The refund puts the stars back into the
+ * Vault (totalTraded goes down by the family's current price) and, when the
+ * partner has XP, moves ALL of it to another partner the parent picks, so no
+ * training is lost. The refunded partner is deleted outright: the Shop's
+ * getOwnedPokemonCount then shows the duplicate as caught once only.
+ * ------------------------------------------------------------------------- */
+const PURCHASE_KEY_RE = /^(\d+)_(\d{10,})$/;
+
+export function getPartnerTotalXp(pData) {
+  if (!pData) return 0;
+  const level = Math.max(1, Number(pData.level) || 1);
+  const xp = Math.max(0, Number(pData.xp) || 0);
+  return (level - 1) * XP_LEVEL_THRESHOLD + xp;
+}
+
+/** @returns {{instanceId:string, familyId:string, purchasedAt:number, cost:number, pData:object}|null} */
+export function getLastPurchasedPartner() {
+  if (!state.partnersData) return null;
+  let best = null;
+  Object.entries(state.partnersData).forEach(([key, pData]) => {
+    if (!pData) return;
+    const m = PURCHASE_KEY_RE.exec(key);
+    if (!m) return;
+    const familyId = String(pData.familyId || m[1]);
+    if (!isBuyablePokemonId(familyId)) return;
+    const purchasedAt = Number(m[2]);
+    if (!best || purchasedAt > best.purchasedAt) {
+      best = { instanceId: key, familyId, purchasedAt, cost: getPokemonCost(familyId), pData };
+    }
+  });
+  return best;
+}
+
+/**
+ * What a partner would look like after `amount` XP, without touching state:
+ * level, XP within the level, and the stage it settles at (a level-up's
+ * rules). Branch families (Eevee) stay at the pre-branch stage until the
+ * child picks, exactly as after a normal level-up.
+ */
+export function previewXpGrant(instanceId, amount) {
+  const stats = state.partnersData && state.partnersData[instanceId];
+  if (!stats) return null;
+  const total = getPartnerTotalXp(stats) + Math.max(0, Math.floor(amount) || 0);
+  const level = Math.floor(total / XP_LEVEL_THRESHOLD) + 1;
+  const xp = total % XP_LEVEL_THRESHOLD;
+  const family = String(stats.familyId || instanceId);
+  let stageId = String(stats.stageId || family);
+  if (EVOLUTIONS[family]) stageId = String(resolveStageId(family, level, stats.stageId, stats.minStageId));
+  return { level, xp, stageId, evolves: stageId !== String(stats.stageId || family) };
+}
+
+/**
+ * Adds XP to any partner (not only the active one, unlike app.js addXp),
+ * crossing as many levels as needed and settling the stage the way a level-up
+ * would. Quiet: no notices or sounds.
+ */
+export function grantXpToPartner(instanceId, amount) {
+  if (!(amount > 0)) return false;
+  const after = previewXpGrant(instanceId, amount);
+  if (!after) return false;
+  const stats = state.partnersData[instanceId];
+  stats.level = after.level;
+  stats.xp = after.xp;
+  if (String(stats.stageId) !== after.stageId) stats.stageId = after.stageId;
+  return true;
+}
+
+/**
+ * Refunds the last purchase. `xpTargetInstanceId` names the partner that
+ * inherits its XP (ignored when there is none, or when it names the refunded
+ * partner / an unknown one). Pure state change + save; the caller renders.
+ * @returns {{name:string, cost:number, xpMoved:number, xpTargetInstanceId:string|null, instanceId:string}|null}
+ */
+export function refundLastPurchase(xpTargetInstanceId = null) {
+  const last = getLastPurchasedPartner();
+  if (!last) return null;
+  const { instanceId, familyId, cost, pData } = last;
+  const name = getPokemonName(pData.stageId || familyId);
+
+  // Stars back to the Vault, clamped like the phantom-partner cleanup.
+  const traded = state.starVault.totalTraded || 0;
+  state.starVault.totalTraded = Math.max(0, traded - cost);
+
+  // Training carries over to the chosen partner.
+  const xp = getPartnerTotalXp(pData);
+  let xpMoved = 0;
+  let target = null;
+  if (xp > 0 && xpTargetInstanceId && xpTargetInstanceId !== instanceId && state.partnersData[xpTargetInstanceId]) {
+    if (grantXpToPartner(xpTargetInstanceId, xp)) {
+      xpMoved = xp;
+      target = xpTargetInstanceId;
+    }
+  }
+
+  delete state.partnersData[instanceId];
+
+  // Never leave the active partner pointing at nothing.
+  if (!state.partnersData[state.activePartnerInstanceId]) {
+    const next = target || Object.keys(state.partnersData)[0] || null;
+    if (next) {
+      state.activePartnerInstanceId = next;
+      state.partnerFamily = String(state.partnersData[next].familyId || next);
+    }
+  }
+
+  saveState();
+  return { name, cost, xpMoved, xpTargetInstanceId: target, instanceId };
 }
 
 // The Shop sells a family's lowest stage, so it shows that stage's name

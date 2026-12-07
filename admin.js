@@ -1676,6 +1676,7 @@ function openAdminPanel() {
   refreshChartStyleControl();
   renderClaimedRewardsHistory();
   appCallbacks.renderAdminProfilesList();
+  if (appCallbacks.refreshPartnerCard) appCallbacks.refreshPartnerCard();
   refreshPinStatus();
   refreshFamilySignInCard();
   refreshHolidayToggle();

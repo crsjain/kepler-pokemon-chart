@@ -703,6 +703,137 @@ function refreshAwardLastWeekButton() {
   if (help) help.textContent = `${interval.rangeDisplay.split(',')[0]} now meets every goal. Give its badge; it counts toward the Mega Milestone.`;
 }
 
+/* ============================================================
+   Admin › Settings › Partner Pokémon › Refund the last adoption
+   (owner 2026-12-07). Names the Pokémon, its price and the day
+   it was adopted; disabled when the child has only starters.
+   ============================================================ */
+function describePartner(instanceId) {
+  const pData = state.partnersData && state.partnersData[instanceId];
+  if (!pData) return { name: '?', artwork: '' };
+  const familyId = String(pData.familyId || instanceId);
+  const stage = getStageInfo(familyId, pData.stageId || familyId).currentStage;
+  return { name: stage.name, artwork: getArtworkUrl(stage.id), level: pData.level, xp: pData.xp };
+}
+
+function refreshRefundPartnerButton() {
+  const btn = document.getElementById('admin-refund-partner-btn');
+  const help = document.getElementById('admin-refund-partner-help');
+  if (!btn) return;
+  const last = getLastPurchasedPartner();
+  if (!last) {
+    btn.disabled = true;
+    btn.textContent = '↩️ Refund';
+    if (help) help.textContent = 'Nothing to refund: only Shop adoptions can be refunded, and starter Pokémon never are.';
+    return;
+  }
+  const { name } = describePartner(last.instanceId);
+  const when = new Date(last.purchasedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const xp = getPartnerTotalXp(last.pData);
+  btn.disabled = false;
+  btn.textContent = `↩️ Refund ${name}`;
+  if (help) {
+    help.textContent = `Last adopted: ${name} on ${when} for ${last.cost} ⭐. The stars go back to the Vault` +
+      (xp > 0 ? `; its ${xp} XP moves to a partner you choose.` : '.');
+  }
+}
+
+function openRefundPartnerConfirm() {
+  const last = getLastPurchasedPartner();
+  if (!last) { refreshRefundPartnerButton(); return false; }
+  const { name, artwork } = describePartner(last.instanceId);
+  const xp = getPartnerTotalXp(last.pData);
+  const when = new Date(last.purchasedAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const child = state.childName || 'this child';
+
+  // XP destination: every other partner, the active one first (it is the one
+  // the child is training right now, so the XP is least surprising there).
+  const others = Object.keys(state.partnersData || {}).filter(id => id !== last.instanceId && state.partnersData[id]);
+  const defaultTarget = others.includes(state.activePartnerInstanceId) ? state.activePartnerInstanceId : (others[0] || '');
+  let xpHtml = '';
+  if (xp > 0 && others.length > 0) {
+    const options = others.map(id => {
+      const p = describePartner(id);
+      return `<option value="${id}"${id === defaultTarget ? ' selected' : ''}>${p.name} · LV ${p.level} · ${p.xp} XP</option>`;
+    }).join('');
+    xpHtml = `
+      <label class="confirm-field" for="refund-xp-target">
+        <span class="confirm-field-label">Move its ${xp} XP to</span>
+        <select id="refund-xp-target" class="pixel-select">${options}<option value="">Nobody — let the XP go</option></select>
+      </label>
+      <div id="refund-xp-preview" class="refund-xp-preview" aria-live="polite"></div>`;
+  }
+
+  // Before → after for the recipient, so the parent can see the XP land
+  // (owner 2026-12-07: "LV 2 10 XP -> LV 3 45 XP" with the picture).
+  const xpChangeHtml = (targetId) => {
+    if (!targetId) return `<div class="refund-xp-none">The ${xp} XP is let go. Nobody levels up.</div>`;
+    const before = describePartner(targetId);
+    const after = previewXpGrant(targetId, xp);
+    if (!after) return '';
+    const afterStage = getStageInfo(String(state.partnersData[targetId].familyId || targetId), after.stageId).currentStage;
+    const evolves = after.evolves ? `<span class="refund-xp-evolve">✨ Evolves into ${afterStage.name}!</span>` : '';
+    return `
+      <img class="refund-xp-art" src="${before.artwork}" alt="">
+      <div class="refund-xp-text">
+        <span class="refund-xp-name">${before.name}</span>
+        <span class="refund-xp-change"><span class="refund-xp-before">LV ${before.level} · ${before.xp} XP</span> <span class="refund-xp-arrow">→</span> <strong class="refund-xp-after">LV ${after.level} · ${after.xp} XP</strong></span>
+        ${evolves}
+      </div>`;
+  };
+
+  showCustomConfirm(
+    `Refund ${name}? ↩️`,
+    `<div class="confirm-detail">
+      <div class="schedule-hero-card refund-hero">
+        ${artwork ? `<img class="refund-hero-art" src="${artwork}" alt="">` : ''}
+        <div class="schedule-hero-label">↩️ REFUND ADOPTION</div>
+        <div class="schedule-hero-main">${name} goes back to the Shop</div>
+        <div class="schedule-hero-sub">Adopted ${when} for ${last.cost} ⭐. The ${last.cost} stars return to ${child}'s Vault.${xp > 0 ? '' : ' It has no XP yet, so nothing is lost.'}</div>
+      </div>${xpHtml}
+    </div>`,
+    () => {
+      const select = document.getElementById('refund-xp-target');
+      const target = select ? select.value : (xp > 0 ? defaultTarget : null);
+      const before = target ? describePartner(target) : null;
+      const result = refundLastPurchase(target || null);
+      if (!result) { refreshRefundPartnerButton(); return; }
+      renderState(true);
+      refreshRefundPartnerButton();
+      let message = `<p class="notif-desc">${result.name} went back to the Shop and <strong>${result.cost} ⭐</strong> returned to the Vault.</p>`;
+      let image = null;
+      if (result.xpMoved > 0 && before) {
+        const now = describePartner(result.xpTargetInstanceId);
+        image = now.artwork;
+        const evolved = now.name !== before.name ? ` ✨ ${before.name} evolved into ${now.name}!` : '';
+        message += `<p class="notif-desc"><strong>${result.xpMoved} XP</strong> moved to ${before.name}:<br><span class="refund-xp-before">LV ${before.level} · ${before.xp} XP</span> → <strong>LV ${now.level} · ${now.xp} XP</strong>${evolved}</p>`;
+      } else if (xp > 0) {
+        message += `<p class="notif-desc">Its ${xp} XP was let go.</p>`;
+      }
+      showCustomNotification(
+        'Refunded ↩️',
+        message,
+        image, false, null, 'adm-surface refund-notice', 'Got it', 'adm-secondary'
+      );
+    },
+    null,
+    `↩️ Refund ${last.cost} ⭐`,
+    'Keep it',
+    'pixel-btn',
+    'pixel-btn',
+    { surface: 'admin' }
+  );
+  // Live preview for the chosen recipient.
+  const select = document.getElementById('refund-xp-target');
+  const preview = document.getElementById('refund-xp-preview');
+  if (select && preview) {
+    const update = () => { preview.innerHTML = xpChangeHtml(select.value); };
+    select.addEventListener('change', update);
+    update();
+  }
+  return true;
+}
+
 function startLastWeekEdit() {
   const interval = getLastArchivedInterval();
   if (!interval) return false;
@@ -790,7 +921,7 @@ import { getPokemonName, TIER_1_IDS, TIER_2_IDS, STARTER_OPTIONS, MEGA_POKEMON, 
 import { initBadgeCase, awardCurrentWeeklyBadge, revokeCurrentWeeklyBadge, renderBadgeCaseGrid } from './badges.js';
 import { initAdmin, refreshAdminScopeChip, adminNotice, showAdminToast, setReadBackupCodeMock, setCloudRestoreSlowMsMock, requestCloseAdmin, openAdminRewardsTab, holdToConfirm, resolveHoldMs, setHoldDurationMock } from './admin.js';
 import { initGuide, openGuide, renderGuide } from './guide.js';
-import { initShop, openPokemonShop, resetShopSession } from './shop.js';
+import { initShop, openPokemonShop, resetShopSession, getLastPurchasedPartner, getPartnerTotalXp, previewXpGrant, refundLastPurchase } from './shop.js';
 import { isBackdropClick, bindBackdropDismiss } from './modal_backdrop.js';
 import { initBackgroundSparkles, spawnBackgroundSparkles, pickSparkleSpot, canSparkle } from './sparkles.js';
 
@@ -1693,12 +1824,11 @@ function selectProfile(profileId) {
           }
         }
         
-        // The week is over: offer to start the new one (owner 2026-10-20: never
-        // straight after a weekly win, only once the next week has begun).
-        // The load already cleared the day, so the rollover check must not clear
-        // a day the child picks after this (prd_week_over_start_new_week.md §4.6).
+        // The week is over: the 🚀 Start New Week pill offers the new one (no
+        // automatic pop-up since 2026-12-07, see isNewWeekDue). The load already
+        // cleared the day, so the rollover check must not clear a day the child
+        // picks after this (prd_week_over_start_new_week.md §4.6).
         if (isNewWeekDue()) weekOverActiveDayClearedFor = `${profileId}:${state.weekStartDate}`;
-        maybePromptNewWeek();
       }
       
       renderAfterCloudState(profileId);
@@ -1870,9 +2000,10 @@ function releaseFreshnessHold() {
   isCloudFreshnessCheckPending = false;
   hideCloudSyncIndicator();
   clearActiveDayIfWeekOver();
+  // Only a pill tap that was held during the check opens the dialog now.
   const requested = startWeekRequestedDuringSync;
   startWeekRequestedDuringSync = false;
-  if (!maybePromptNewWeek() && requested && isNewWeekDue() && !document.querySelector('.modal:not(.hidden)')) {
+  if (requested && isNewWeekDue() && !document.querySelector('.modal:not(.hidden)')) {
     openStartNewWeekConfirm();
   }
 }
@@ -2146,7 +2277,6 @@ function handleVisibleAfterHidden(hiddenMs) {
   if (!activeProfileId) return;
   if (hiddenMs > FRESHNESS_HIDDEN_THRESHOLD_MS) runCloudFreshnessCheck('wake');
   clearActiveDayIfWeekOver();
-  maybePromptNewWeek();
 }
 
 let exportCloudDataFn = async () => {
@@ -2189,6 +2319,7 @@ initAdmin({
   showCustomConfirm,
   showCustomNotification,
   renderAdminProfilesList: () => renderAdminProfilesList(),
+  refreshPartnerCard: () => refreshRefundPartnerButton(),
   exportCloudData: () => exportCloudDataFn(),
   importCloudData: (data) => importCloudDataFn(data),
   wipeData: () => wipeCloudDataFn(),
@@ -2819,6 +2950,7 @@ export function renderState(rebuildGrid = false) {
     adminLockPastDaysToggle.checked = Boolean(state.lockPastDays);
   }
   refreshFixLastWeekButton();
+  refreshRefundPartnerButton();
   if (adminTimezoneSelect) {
     adminTimezoneSelect.value = state.timezoneOffset !== undefined ? state.timezoneOffset.toString() : 'default';
   }
@@ -4387,6 +4519,13 @@ function bindExceptionModeEvents() {
       });
     });
   }
+  const refundPartnerBtn = document.getElementById('admin-refund-partner-btn');
+  if (refundPartnerBtn) {
+    refundPartnerBtn.addEventListener('click', () => {
+      if (refundPartnerBtn.disabled) return;
+      openRefundPartnerConfirm();
+    });
+  }
   // Opening Admin ends Fix last week (PRD §3.3) so the grid is never left editable behind it.
   if (adminBtn) {
     adminBtn.addEventListener('click', () => {
@@ -5625,16 +5764,18 @@ function showBadgeLockedAgainNotice(badgeId, changedTaskId) {
 }
 
 /* ============================================================
-   New-week prompt (owner 2026-10-20)
-   "Start New Training Week?" appears only once the active week
-   is over (today on/after the next week's start, or a pending
-   start-day shift), never right after a weekly win. Shown at
-   profile load and re-checked while the app stays open, so a
-   tablet left on overnight asks the next morning. One prompt
-   per week per session; "Not Yet" leaves the Reset button.
+   New week is due (owner 2026-10-20 / 2026-12-07)
+   A week is "due" once today is on/after the next week's start
+   (or a pending start-day shift). Until 2026-12-07 this also
+   opened "Start New Training Week?" by itself at profile load,
+   every 60 s and on wake. Owner removed that automatic pop-up:
+   the kids tapped Let's Go! before reading it, archiving an
+   unfinished week that a parent then had to fix. A new week now
+   starts only from a deliberate tap on the 🚀 Start New Week
+   pill or Admin › Tonight's Check-in. maybePromptNewWeek() is
+   kept as a no-op so the test seam and old call sites stay
+   honest about that decision.
    ============================================================ */
-let newWeekPromptedFor = null;
-
 function isNewWeekDue() {
   if (!state || !state.weekStartDate) return false;
   const todayStr = formatLocalDate(getLocalDate(state?.timezoneOffset));
@@ -5644,22 +5785,13 @@ function isNewWeekDue() {
   return todayStr >= formatLocalDate(next);
 }
 
+// Never opens a dialog any more (see the note above). Always false.
 function maybePromptNewWeek() {
-  // Never offer a new week from a copy that may be out of date (wake-up check).
-  if (isCloudFreshnessCheckPending) return false;
-  if (!isNewWeekDue()) return false;
-  const promptKey = `${activeProfileId || ''}:${state.weekStartDate}`;
-  if (newWeekPromptedFor === promptKey) return false;
-  // Never stack on another dialog or interrupt a parent mode; the periodic
-  // check tries again once the screen is clear.
-  if (document.querySelector('.modal:not(.hidden)') || isExceptionMode || isLastWeekEditActive()) return false;
-  newWeekPromptedFor = promptKey;
-  openStartNewWeekConfirm();
-  return true;
+  return false;
 }
 
-// "Start New Training Week?" dialog: the automatic prompt above and the header
-// 🚀 Start New Week pill both open it.
+// "Start New Training Week?" dialog: opened by the header 🚀 Start New Week
+// pill (and a pill tap that was held for the wake-up check).
 function openStartNewWeekConfirm() {
   // The 🚀 pill waits for the wake-up check like the automatic prompt does.
   if (isCloudFreshnessCheckPending) {
@@ -5744,7 +5876,6 @@ if (!location.search.includes('runTests=true') && !location.search.includes('run
     // Still held after an unreachable check: ask again.
     if (isCloudFreshnessCheckPending && !freshnessCheckInFlight) runCloudFreshnessCheck('retry');
     clearActiveDayIfWeekOver();
-    maybePromptNewWeek();
   }, 60 * 1000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') {
@@ -5885,7 +6016,7 @@ function checkAndTriggerWeeklySuccess(changedTaskId = null) {
         : `${getArtworkUrl(state.activeWeeklyBadgeId)}`,
       isMegaWeek
       // No "Start New Training Week?" here: a child could tap Let's Go and freeze
-      // the week early. maybePromptNewWeek() offers it once the next week begins.
+      // the week early. The 🚀 Start New Week pill offers it once the next week begins.
     );
   }
 }
@@ -6341,10 +6472,11 @@ if (location.search.includes('runTests=true') || location.search.includes('runMi
     clearActiveDayIfWeekOver: () => clearActiveDayIfWeekOver(),
     resetWeekOverRolloverKey: () => { weekOverActiveDayClearedFor = null; },
     isWeekAwaitingReset: () => isWeekAwaitingReset(),
+  isNewWeekDue: () => isNewWeekDue(),
     isFutureEditsRemembered: () => isFutureEditsRemembered(),
     isLocalTestSite: () => !!useEmulator,
     archivedWeekMeetsEveryGoal: (weekStart) => archivedWeekMeetsEveryGoal(weekStart),
-    resetNewWeekPrompt: () => { newWeekPromptedFor = null; },
+    resetNewWeekPrompt: () => {}, // no automatic prompt since 2026-12-07; kept for older tests
     // Retroactive last-week badge (TC150).
     canAwardPastWeekBadge: (w) => canAwardPastWeekBadge(w),
     awardPastWeekBadge: (w) => awardPastWeekBadge(w),
