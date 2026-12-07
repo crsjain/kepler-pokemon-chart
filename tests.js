@@ -14888,10 +14888,16 @@ async function runSuite() {
           assert(localStorage.getItem('kpc_holiday_pack') === 'christmas', "The pack is mirrored to localStorage for the next boot");
           const layer = document.querySelector('.holiday-layer');
           assert(layer && layer.getAttribute('aria-hidden') === 'true', "A decorative, aria-hidden holiday layer is added");
-          assert(layer.querySelectorAll('.holiday-flake').length >= 30 && layer.querySelector('.holiday-garland') && layer.querySelector('.holiday-snowbank'),
-            "The layer has snowflakes, the light garland and a snowbank");
+          assert(layer.querySelectorAll('.holiday-flake').length >= 30 && layer.querySelector('.holiday-decor-left') && layer.querySelector('.holiday-decor-right') && layer.querySelector('.holiday-snowbank'),
+            "The layer has snowflakes, the flat-lay corner decorations and a snowbank");
           assert([...layer.querySelectorAll('.holiday-flake')].every(f => f.style.getPropertyValue('--y')), "Every flake has a resting spot for idle / reduced motion");
-          assert(layer.querySelectorAll('.holiday-garland .holiday-bulb').length >= 50, "The garland is a string of bulbs");
+          assert(layer.querySelectorAll('.holiday-decor use[href="#h-ginger"]').length >= 2 && layer.querySelector('.holiday-decor use[href="#h-cane"]') && layer.querySelector('.holiday-decor use[href="#h-gift"]'),
+            "The flat-lay has gingerbread, candy canes and gifts");
+          assert(!layer.querySelector('.holiday-garland'), "The string of lights is gone (owner picked the flat-lay, 2026-12-07)");
+          const deco = layer.querySelector('.holiday-decor-left').getBoundingClientRect();
+          assert(deco.top <= 0.5 && deco.left <= 0.5, `The flat-lay starts at the very top-left corner (top=${deco.top}, left=${deco.left})`);
+          const stopColor = getComputedStyle(document.querySelector('#h-b0 stop:nth-child(2)')).stopColor;
+          assert(stopColor === 'rgb(220, 38, 38)', `Pokémon baubles are red (got ${stopColor})`);
           const layerStyle = getComputedStyle(layer);
           assert(layerStyle.position === 'fixed' && layerStyle.zIndex === '-1' && layerStyle.pointerEvents === 'none',
             `The layer sits behind the panels and is never tappable (position=${layerStyle.position}, z=${layerStyle.zIndex})`);
@@ -14914,6 +14920,8 @@ async function runSuite() {
           assert(bodyBg().includes('rgb(46, 16, 101)'), `Princess night sky starts at #2e1065 (got ${bodyBg().slice(-120)})`);
           assert(titleColor() === 'rgb(255, 255, 255)', `Princess title is white on the night sky (got ${titleColor()})`);
           assert(helpers.getHolidaySoundSet('unicorn') === 'chimes', "Princess children get the Starlight Wind Chimes");
+          const uStop = getComputedStyle(document.querySelector('#h-b0 stop:nth-child(2)')).stopColor;
+          assert(uStop === 'rgb(244, 114, 182)', `Princess baubles are pink (got ${uStop})`);
           state.theme = 'pokemon';
           helpers.renderState(false);
           await sleep(30);

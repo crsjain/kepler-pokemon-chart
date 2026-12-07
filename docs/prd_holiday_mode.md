@@ -46,10 +46,14 @@ Princess skin, copy and hearts. Nothing about stars, XP, badges or the Vault cha
   70 flakes (about a third ❄). With `prefers-reduced-motion` or in idle mode (all animation off so
   the tablet can sleep) the flakes rest at scattered spots instead of vanishing. Hidden during the
   boot skeleton.
-- **Garland:** deep swags of twinkling Christmas lights (socket + bulb) across the top of the page,
-  drawn in real pixels so bulbs keep their shape; moved below the emulator/staging banner when it
-  shows.
-- **No moon** (owner, 2026-12-07: "a little distracting"; the lights hang lower instead).
+- **Flat-lay header** (owner pick, 2026-12-07; replaced a string of lights that read as "cheap"):
+  drawn gingerbread people, sugar and star cookies, candy canes, glass baubles, striped gifts,
+  pine sprigs, peppermints and star confetti crowd the top corners, cropped by the screen edge like
+  a flat-lay photo, and thin out toward the title. Small pieces peek from the side gutters at
+  ≥1100px; below 768px only the outermost pieces stay. Static on purpose (the snow is the motion).
+  Princess palette: pink/lavender/gold baubles, pink canes and pink-striped gifts. Mockups:
+  `holiday_lights_options.html`, `holiday_flatlay_options.html` (option A).
+- **No moon** (owner, 2026-12-07: "a little distracting").
 - **Santa hat:** on the **first letter of the child's name** in the title (owner, 2026-12-07; it was
   first on the partner sprite). CSS `::before` on the title's `.trainer-name-label`, no markup.
 - **Sounds (D4):** the grid check, uncheck and Big Buttons catch use the holiday pack for the

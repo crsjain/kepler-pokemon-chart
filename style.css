@@ -27,7 +27,7 @@
    - skin-unicorn-checkbox: Unicorn heart / crown check-off skin
    - skin: SKIN LAYER: B + U1 tokens and kid-screen restyle; wins over everything above
    - skin-modals: SKIN LAYER: kid-facing modals in B / U1
-   - skin-holiday: SKIN LAYER: Holiday Mode (body[data-holiday]) sky, snow layer, Santa hat
+   - skin-holiday: SKIN LAYER: Holiday Mode (body[data-holiday]) sky, snow, flat-lay header, Santa hat
 */
 
 /* @section tokens: base tokens (:root), page, celebration canvas */
@@ -12322,7 +12322,7 @@ body[data-theme] #family-login-modal #login-submit-btn {
   box-shadow: 0 4px 0 #1d4ed8;
 }
 
-/* @section skin-holiday: SKIN LAYER: Holiday Mode (body[data-holiday]) sky, snow layer, Santa hat */
+/* @section skin-holiday: SKIN LAYER: Holiday Mode (body[data-holiday]) sky, snow, flat-lay header, Santa hat */
 /* docs/prd_holiday_mode.md. A layer on top of either theme: it swaps the sky and
    title tokens, adds a decorative layer behind the panels, and a Santa hat on the first
    letter of the child's name in the title.
@@ -12377,42 +12377,98 @@ body.idle-mode .holiday-flake {
   top: var(--y);
 }
 
-.holiday-garland {
+.holiday-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* Flat-lay header (holidays.js): two corner clusters drawn in a 1000-wide stage, so
+   they scale with the screen (1 stage unit ≈ 1.37 px on a 1366 px tablet), capped
+   on very wide screens. */
+.holiday-decor {
   position: absolute;
   top: 0;
-  left: 0;
-  width: 3000px;
-  height: 64px;
-  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.25));
+  overflow: visible;
 }
 
-/* The emulator / staging banner is 36px tall and fixed at the top. */
-body.has-banner .holiday-garland {
-  top: 36px;
+.holiday-decor-left,
+.holiday-decor-right {
+  width: min(44vw, 640px);
+  aspect-ratio: 440 / 200;
 }
 
-.holiday-wire {
-  fill: none;
-  stroke: #166534;
-  stroke-width: 2.5;
+.holiday-decor-left { left: 0; }
+.holiday-decor-right { right: 0; }
+
+/* Small pieces peeking out of the side gutters, only where gutters exist. */
+.holiday-gutter {
+  display: none;
+  top: 230px;
+  width: 64px;
 }
 
-.holiday-socket {
-  fill: #14532d;
+.holiday-gutter-left { left: 0; aspect-ratio: 60 / 180; }
+.holiday-gutter-right { right: 0; aspect-ratio: 60 / 200; }
+
+@media (min-width: 1100px) {
+  .holiday-gutter { display: block; }
 }
 
-.holiday-bulb {
-  animation: holiday-twinkle 1.8s ease-in-out infinite;
+/* Narrow screens: the title fills the width, so only the outermost pieces stay. */
+@media (max-width: 767px) {
+  .holiday-decor-left,
+  .holiday-decor-right {
+    width: 62vw;
+  }
+
+  .holiday-decor .h-inner {
+    display: none;
+  }
 }
 
-.holiday-bulb-0 { fill: #ef4444; }
-.holiday-bulb-1 { fill: #22c55e; animation-delay: 0.45s; }
-.holiday-bulb-2 { fill: #facc15; animation-delay: 0.9s; }
-.holiday-bulb-3 { fill: #60a5fa; animation-delay: 1.35s; }
-
-@keyframes holiday-twinkle {
-  50% { opacity: 0.35; }
+/* Colours (Pokémon: red, green, gold, white; Princess: pink, lavender, gold, white). */
+body[data-holiday] .h-stripe-a { fill: #fff4e6; }
+body[data-holiday] .h-stripe-b { fill: #e8553f; }
+/* Shapes inside <symbol>s are drawn as <use> copies, which page selectors can't reach;
+   they read these inherited custom properties instead. */
+body[data-holiday] .holiday-layer {
+  --h-ribbon: #2f5d34;
+  --h-cane: #dc2626;
+  --h-mint: #dc2626;
+  --h-accent1: #dc2626;
+  --h-accent2: #16a34a;
+  --h-icing: #ffffff;
 }
+body[data-holiday] .h-conf0 { fill: #dc2626; }
+body[data-holiday] .h-conf1 { fill: #facc15; }
+body[data-holiday] .h-conf2 { fill: #22c55e; }
+body[data-holiday] .h-b0-a { stop-color: #fca5a5; }
+body[data-holiday] .h-b0-b { stop-color: #dc2626; }
+body[data-holiday] .h-b0-c { stop-color: #7f1d1d; }
+body[data-holiday] .h-b1-a { stop-color: #6ee7b7; }
+body[data-holiday] .h-b1-b { stop-color: #047857; }
+body[data-holiday] .h-b1-c { stop-color: #022c22; }
+
+body[data-theme="unicorn"][data-holiday] .h-stripe-a { fill: #ffffff; }
+body[data-theme="unicorn"][data-holiday] .h-stripe-b { fill: #f9a8d4; }
+body[data-theme="unicorn"][data-holiday] .holiday-layer {
+  --h-ribbon: #a855f7;
+  --h-cane: #ec4899;
+  --h-mint: #a855f7;
+  --h-accent1: #ec4899;
+  --h-accent2: #a855f7;
+  --h-icing: #fce7f3;
+}
+body[data-theme="unicorn"][data-holiday] .h-conf0 { fill: #f472b6; }
+body[data-theme="unicorn"][data-holiday] .h-conf2 { fill: #c4b5fd; }
+body[data-theme="unicorn"][data-holiday] .h-b0-a { stop-color: #fdf2f8; }
+body[data-theme="unicorn"][data-holiday] .h-b0-b { stop-color: #f472b6; }
+body[data-theme="unicorn"][data-holiday] .h-b0-c { stop-color: #9d174d; }
+body[data-theme="unicorn"][data-holiday] .h-b1-a { stop-color: #f5f3ff; }
+body[data-theme="unicorn"][data-holiday] .h-b1-b { stop-color: #a78bfa; }
+body[data-theme="unicorn"][data-holiday] .h-b1-c { stop-color: #4c1d95; }
 
 .holiday-flake {
   position: absolute;
@@ -12444,8 +12500,7 @@ body.has-banner .holiday-garland {
 
 /* Reduced motion: still snowy, just still. */
 @media (prefers-reduced-motion: reduce) {
-  .holiday-flake,
-  .holiday-bulb {
+  .holiday-flake {
     animation: none;
   }
 
