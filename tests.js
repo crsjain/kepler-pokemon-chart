@@ -14835,7 +14835,8 @@ async function runSuite() {
         const errorEl = document.getElementById('admin-holiday-error');
         const bodyBg = () => getComputedStyle(document.body).backgroundImage;
         const titleColor = () => getComputedStyle(document.querySelector('.game-header .title')).color;
-        const hatBg = () => getComputedStyle(document.getElementById('pokemon-sprite-wrapper'), '::before').backgroundImage;
+        const hatBg = () => getComputedStyle(document.querySelector('.game-header .title .trainer-name-label'), '::before').backgroundImage;
+        const partnerHatBg = () => getComputedStyle(document.getElementById('pokemon-sprite-wrapper'), '::before').backgroundImage;
         const openSettings = async () => {
           document.getElementById('admin-btn').click();
           await sleep(30);
@@ -14889,6 +14890,8 @@ async function runSuite() {
           assert(layer && layer.getAttribute('aria-hidden') === 'true', "A decorative, aria-hidden holiday layer is added");
           assert(layer.querySelectorAll('.holiday-flake').length >= 30 && layer.querySelector('.holiday-garland') && layer.querySelector('.holiday-snowbank'),
             "The layer has snowflakes, the light garland and a snowbank");
+          assert([...layer.querySelectorAll('.holiday-flake')].every(f => f.style.getPropertyValue('--y')), "Every flake has a resting spot for idle / reduced motion");
+          assert(layer.querySelectorAll('.holiday-garland .holiday-bulb').length >= 50, "The garland is a string of bulbs");
           const layerStyle = getComputedStyle(layer);
           assert(layerStyle.position === 'fixed' && layerStyle.zIndex === '-1' && layerStyle.pointerEvents === 'none',
             `The layer sits behind the panels and is never tappable (position=${layerStyle.position}, z=${layerStyle.zIndex})`);
@@ -14899,7 +14902,9 @@ async function runSuite() {
           assert(titleColor() === 'rgb(255, 255, 255)', `Title stays white on the night sky (got ${titleColor()})`);
           const cell = document.querySelector('.weekly-grid td.checkbox-cell[data-column-state^="active_"]');
           if (cell) assert(getComputedStyle(cell).backgroundColor === 'rgb(255, 255, 255)', "Active grid cells stay solid white (UX Rule 13.6)");
-          assert(hatBg().includes('svg'), "The partner wears a Santa hat");
+          assert(hatBg().includes('svg'), "The first letter of the child's name in the title wears a Santa hat");
+          assert(!partnerHatBg().includes('svg'), "The partner no longer wears the hat");
+          assert(!bodyBg().includes('rgb(254, 249, 195)'), "No moon in the night sky (owner, 2026-12-07)");
           assert(helpers.getHolidaySoundSet('pokemon') === 'sleigh', "Pokémon children get the Sleigh Bells sounds");
 
           // 4. Princess: deep purple night sky, white title, wind chimes.

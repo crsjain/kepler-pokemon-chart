@@ -12324,7 +12324,8 @@ body[data-theme] #family-login-modal #login-submit-btn {
 
 /* @section skin-holiday: SKIN LAYER: Holiday Mode (body[data-holiday]) sky, snow layer, Santa hat */
 /* docs/prd_holiday_mode.md. A layer on top of either theme: it swaps the sky and
-   title tokens, adds a decorative layer behind the panels, and a hat on the partner.
+   title tokens, adds a decorative layer behind the panels, and a Santa hat on the first
+   letter of the child's name in the title.
    Grid cells, Daily Total icons and the check-off skin are untouched (UX Rules 13.6, 15). */
 body[data-theme][data-holiday="christmas"] {
   --holiday-hat: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 52'><path d='M8 40 C 12 22 24 8 40 6 C 48 5 54 10 55 18 C 50 14 45 14 42 17 C 47 24 50 32 52 40 Z' fill='%23dc2626' stroke='%237f1d1d' stroke-width='2' stroke-linejoin='round'/><path d='M14 36 C 18 24 26 14 36 11' fill='none' stroke='%23f87171' stroke-width='3' stroke-linecap='round' opacity='0.7'/><circle cx='55' cy='19' r='5.5' fill='%23ffffff' stroke='%23cbd5e1' stroke-width='1.5'/><rect x='3' y='37' width='54' height='12' rx='6' fill='%23ffffff' stroke='%23cbd5e1' stroke-width='1.5'/></svg>");
@@ -12335,7 +12336,6 @@ body[data-theme][data-holiday="christmas"] {
     radial-gradient(circle at 78% 12%, #ffffff 0 1px, transparent 2px),
     radial-gradient(circle at 92% 30%, #ffffff 0 1.2px, transparent 2px),
     radial-gradient(circle at 6% 42%, #ffffff 0 1px, transparent 2px),
-    radial-gradient(circle at 88% 9%, #fef9c3 0 30px, rgba(254, 249, 195, 0.22) 31px 46px, rgba(254, 249, 195, 0.08) 47px 70px, transparent 71px),
     linear-gradient(180deg, #0b1d4a 0%, #1e3a8a 62%, #3b5bb5 100%);
   --sk-title-fg: #ffffff;
   --sk-title-shadow: 0 3px 0 #020617, 0 6px 16px rgba(2, 6, 23, 0.55);
@@ -12350,7 +12350,6 @@ body[data-theme="unicorn"][data-holiday="christmas"] {
     radial-gradient(circle at 78% 12%, #ffffff 0 1px, transparent 2px),
     radial-gradient(circle at 92% 30%, #fde68a 0 1.2px, transparent 2px),
     radial-gradient(circle at 6% 42%, #ffffff 0 1px, transparent 2px),
-    radial-gradient(circle at 88% 9%, #fef9c3 0 30px, rgba(254, 249, 195, 0.22) 31px 46px, rgba(254, 249, 195, 0.08) 47px 70px, transparent 71px),
     linear-gradient(180deg, #2e1065 0%, #6b21a8 62%, #a855f7 100%);
   --sk-title-fg: #ffffff;
   --sk-title-shadow: 0 3px 0 #3b0764, 0 6px 16px rgba(46, 16, 101, 0.6);
@@ -12372,24 +12371,34 @@ body.app-booting .holiday-layer {
   display: none;
 }
 
-/* Idle mode stops every animation so the tablet can sleep: the snow stops falling
-   (and would sit off-screen), the garland and snowbank stay. */
+/* Idle mode stops every animation so the tablet can sleep. The snow then rests where
+   each flake was scattered (--y) instead of vanishing off the top. */
 body.idle-mode .holiday-flake {
-  display: none;
+  top: var(--y);
 }
 
 .holiday-garland {
   position: absolute;
   top: 0;
   left: 0;
-  width: 100%;
-  height: 30px;
+  width: 3000px;
+  height: 64px;
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.25));
+}
+
+/* The emulator / staging banner is 36px tall and fixed at the top. */
+body.has-banner .holiday-garland {
+  top: 36px;
 }
 
 .holiday-wire {
   fill: none;
-  stroke: #14532d;
-  stroke-width: 2;
+  stroke: #166534;
+  stroke-width: 2.5;
+}
+
+.holiday-socket {
+  fill: #14532d;
 }
 
 .holiday-bulb {
@@ -12433,6 +12442,7 @@ body.idle-mode .holiday-flake {
   box-shadow: 0 -4px 18px rgba(255, 255, 255, 0.35);
 }
 
+/* Reduced motion: still snowy, just still. */
 @media (prefers-reduced-motion: reduce) {
   .holiday-flake,
   .holiday-bulb {
@@ -12440,54 +12450,26 @@ body.idle-mode .holiday-flake {
   }
 
   .holiday-flake {
-    display: none;
+    top: var(--y);
   }
 }
 
-/* Santa hat on the partner (Trainer Card and Partner Showcase). Not during the boot
-   skeleton, which owns the sprite wrapper's ::before. */
-body[data-holiday="christmas"]:not(.app-booting) .trainer-card .pokemon-sprite-wrapper::before {
+/* Santa hat on the first letter of the child's name in the title ("K" of Kepler's).
+   The name is its own span, so the hat sits on its left edge; no extra markup. */
+body[data-holiday="christmas"] .game-header .title .trainer-name-label {
+  position: relative;
+  display: inline-block;
+}
+
+body[data-holiday="christmas"] .game-header .title .trainer-name-label::before {
   content: '';
   position: absolute;
-  z-index: 2;
-  top: -16px;
-  left: -12px;
-  width: 46px;
-  height: 40px;
+  z-index: 1;
+  top: -0.58em;
+  left: -0.34em;
+  width: 1.1em;
+  height: 0.95em;
   background: var(--holiday-hat) center / contain no-repeat;
-  transform: rotate(-20deg);
+  transform: rotate(-18deg);
   pointer-events: none;
-}
-
-body[data-holiday="christmas"] .showcase-sprite-stage::after {
-  content: '';
-  position: absolute;
-  z-index: 3;
-  top: 6px;
-  left: 18px;
-  width: 92px;
-  height: 80px;
-  background: var(--holiday-hat) center / contain no-repeat;
-  transform: rotate(-20deg);
-  pointer-events: none;
-}
-
-/* Phones: the title wraps to two lines and would sit on the pale moon, so the moon
-   is dropped there (the night gradient and stars stay). */
-@media (max-width: 767px) {
-  body[data-theme][data-holiday="christmas"] {
-    --sk-page-bg:
-      radial-gradient(circle at 12% 18%, #fde68a 0 1.2px, transparent 2px),
-      radial-gradient(circle at 78% 12%, #ffffff 0 1px, transparent 2px),
-      radial-gradient(circle at 92% 30%, #ffffff 0 1.2px, transparent 2px),
-      linear-gradient(180deg, #0b1d4a 0%, #1e3a8a 62%, #3b5bb5 100%);
-  }
-
-  body[data-theme="unicorn"][data-holiday="christmas"] {
-    --sk-page-bg:
-      radial-gradient(circle at 12% 18%, #fde68a 0 1.2px, transparent 2px),
-      radial-gradient(circle at 78% 12%, #ffffff 0 1px, transparent 2px),
-      radial-gradient(circle at 92% 30%, #fde68a 0 1.2px, transparent 2px),
-      linear-gradient(180deg, #2e1065 0%, #6b21a8 62%, #a855f7 100%);
-  }
 }

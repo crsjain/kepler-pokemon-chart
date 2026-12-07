@@ -43,13 +43,15 @@ Princess skin, copy and hearts. Nothing about stars, XP, badges or the Vault cha
   other text on the sky must stay readable (white with a dark drop, both themes). Grid cells stay
   solid white (UX Rule 13.6). Daily Total icons are unchanged (UX Rule 15).
 - **Snow:** a fixed, decorative layer *behind* the panels (never over tasks), `aria-hidden`, no taps.
-  It is hidden for `prefers-reduced-motion` and during the boot skeleton. In idle mode (all
-  animation off so the tablet can sleep) the snowflakes hide; the garland and snowbank stay.
-  A glowing moon sits top-right on tablets and desktop; phones drop it (the wrapped title would
-  sit on it).
-- **Garland:** a row of softly twinkling lights along the top of the page, behind the title.
-- **Santa hat:** a small CSS/SVG hat on the partner sprite in the Trainer Card (and the Partner
-  Showcase). Pure decoration.
+  70 flakes (about a third ❄). With `prefers-reduced-motion` or in idle mode (all animation off so
+  the tablet can sleep) the flakes rest at scattered spots instead of vanishing. Hidden during the
+  boot skeleton.
+- **Garland:** deep swags of twinkling Christmas lights (socket + bulb) across the top of the page,
+  drawn in real pixels so bulbs keep their shape; moved below the emulator/staging banner when it
+  shows.
+- **No moon** (owner, 2026-12-07: "a little distracting"; the lights hang lower instead).
+- **Santa hat:** on the **first letter of the child's name** in the title (owner, 2026-12-07; it was
+  first on the partner sprite). CSS `::before` on the title's `.trainer-name-label`, no markup.
 - **Sounds (D4):** the grid check, uncheck and Big Buttons catch use the holiday pack for the
   child's theme. Completing a day plays the pack's longer "day complete" flourish instead of the
   plain check. Other sounds (badge, level-up, Shop) are unchanged in Phase 1.
@@ -108,7 +110,7 @@ Princess skin, copy and hearts. Nothing about stars, XP, badges or the Vault cha
 4. A cloud snapshot with `holiday.pack = 'christmas'` applies it on another device; `null` removes
    it and the snow layer.
 5. The night sky token is active in both themes; the title stays white; grid cells stay white.
-6. The partner sprite wrapper shows the hat only while Holiday Mode is on.
+6. The title's first letter wears the hat only while Holiday Mode is on; the partner doesn't; no moon.
 7. `playSound('check')` routes to the holiday pack for the active theme (Pokémon → sleigh bells,
    Princess → chimes) and back to the 8-bit sound when off.
 8. Windows: on → off records `{ from, to }`; on again appends a new window.

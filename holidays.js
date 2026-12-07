@@ -17,7 +17,7 @@ export const HOLIDAY_PACKS = {
   }
 };
 
-const SNOWFLAKES = 42;
+const SNOWFLAKES = 70;
 let activePack = null;
 let layer = null;
 
@@ -88,16 +88,27 @@ export function initHolidayFromCache() {
 // ---- Decorative layer: garland, snowflakes, snowbank. Behind the panels
 // (z-index -1 in style.css), aria-hidden, never tappable. CSS hides it for
 // reduced motion, idle mode and the boot skeleton.
+// Swags of lights across the top of the page. Drawn in real pixels (no viewBox
+// stretching, so bulbs stay bulb-shaped) wide enough for any screen; the layer crops
+// the rest. Each bulb hangs from the wire: a dark socket, then a coloured bulb.
+const GARLAND_WIDTH = 3000;
 function garlandSVG() {
+  const SWAG = 170, DIP = 40, TOP = 4, PER_SWAG = 7;
+  let path = `M0 ${TOP}`;
   const bulbs = [];
-  for (let i = 0; i < 24; i++) {
-    const x = 12 + i * 25;
-    const y = 6 + 10 * Math.abs(Math.sin((x / 75) * Math.PI));
-    bulbs.push(`<circle class="holiday-bulb holiday-bulb-${i % 4}" cx="${x}" cy="${(y + 5).toFixed(1)}" r="4"/>`);
+  let n = 0;
+  for (let x0 = 0; x0 < GARLAND_WIDTH; x0 += SWAG) {
+    path += ` Q ${x0 + SWAG / 2} ${TOP + DIP * 2} ${x0 + SWAG} ${TOP}`;
+    for (let k = 1; k <= PER_SWAG; k++) {
+      const t = k / (PER_SWAG + 1);
+      const x = x0 + SWAG * t;
+      const y = TOP + DIP * 4 * t * (1 - t); // the same curve as the wire
+      bulbs.push(`<rect class="holiday-socket" x="${(x - 2.5).toFixed(1)}" y="${y.toFixed(1)}" width="5" height="5" rx="1"/>` +
+        `<ellipse class="holiday-bulb holiday-bulb-${n++ % 4}" cx="${x.toFixed(1)}" cy="${(y + 11).toFixed(1)}" rx="4.6" ry="7"/>`);
+    }
   }
-  return `<svg class="holiday-garland" viewBox="0 0 600 30" preserveAspectRatio="none" aria-hidden="true">` +
-    `<path class="holiday-wire" d="M0 6 Q 37 22 75 6 T 150 6 T 225 6 T 300 6 T 375 6 T 450 6 T 525 6 T 600 6"/>` +
-    bulbs.join('') + '</svg>';
+  return `<svg class="holiday-garland" width="${GARLAND_WIDTH}" height="64" aria-hidden="true">` +
+    `<path class="holiday-wire" d="${path}"/>` + bulbs.join('') + '</svg>';
 }
 
 function ensureLayer() {
@@ -109,12 +120,13 @@ function ensureLayer() {
   for (let i = 0; i < SNOWFLAKES; i++) {
     // Position, size and timing go in CSS custom properties (no layout styles inline).
     const x = (Math.random() * 100).toFixed(1);
-    const size = (5 + Math.random() * 9).toFixed(1);
+    const size = (7 + Math.random() * 11).toFixed(1);
+    const y = (Math.random() * 100).toFixed(1); // resting spot when animation is off
     const dur = (7 + Math.random() * 8).toFixed(1);
     const delay = (-Math.random() * 15).toFixed(1);
     const drift = Math.round((Math.random() - 0.5) * 80);
-    const glyph = i % 4 === 0 ? '❄' : '•';
-    flakes += `<span class="holiday-flake" style="--x:${x}%;--s:${size}px;--t:${dur}s;--d:${delay}s;--dx:${drift}px">${glyph}</span>`;
+    const glyph = i % 3 === 0 ? '❄' : '•';
+    flakes += `<span class="holiday-flake" style="--x:${x}%;--y:${y}%;--s:${size}px;--t:${dur}s;--d:${delay}s;--dx:${drift}px">${glyph}</span>`;
   }
   layer.innerHTML = garlandSVG() + flakes + '<div class="holiday-snowbank"></div>';
   document.body.appendChild(layer);
