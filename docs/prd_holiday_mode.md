@@ -1,6 +1,6 @@
 # PRD: Holiday Mode (seasonal packs)
 
-**Status:** Phase 1 built on `prototype/pokemon-badge-collection` (2026-12-06), not deployed yet. Owner: crsjain.
+**Status:** Phase 1 deployed 2026-12-07 (Checkpoint 101). Phases 2–3 not started. Owner: crsjain.
 **Mockups:** `holiday_mode_options.html` (round 1: backgrounds) and `holiday_sounds_v2.html`
 (round 2: sounds), both in Jetski conversation `aeedf794`.
 
@@ -83,7 +83,7 @@ Princess skin, copy and hearts. Nothing about stars, XP, badges or the Vault cha
 
 ## 5. Phases
 
-### Phase 1: Christmas (target: this week) — status: [x] built, awaiting owner review + deploy
+### Phase 1: Christmas — status: [x] deployed 2026-12-07 (Checkpoint 101)
 
 - [x] Family `holiday` field + transaction save (`firebase.js`), pushed through `familyMeta`.
 - [x] Holiday Mode switch row in Admin › Settings › Look & Feel (family-wide note), inline error, immediate save.
