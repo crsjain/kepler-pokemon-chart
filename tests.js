@@ -14824,7 +14824,7 @@ async function runSuite() {
       }
 
       // 153. Holiday Mode (docs/prd_holiday_mode.md): one family-wide switch in
-      //      Admin › Family; Snowy Night sky in both themes, a decorative snow
+      //      Admin › Settings › Look & Feel; Snowy Night sky in both themes, a decorative snow
       //      layer behind the panels, a Santa hat, and per-theme holiday sounds.
       if (__shouldRun('153')) {
         console.log("Running Test Case 153: Holiday Mode (family switch, Snowy Night, snow layer, Santa hat, holiday sounds)...");
@@ -14836,13 +14836,13 @@ async function runSuite() {
         const bodyBg = () => getComputedStyle(document.body).backgroundImage;
         const titleColor = () => getComputedStyle(document.querySelector('.game-header .title')).color;
         const hatBg = () => getComputedStyle(document.getElementById('pokemon-sprite-wrapper'), '::before').backgroundImage;
-        const openFamily = async () => {
+        const openSettings = async () => {
           document.getElementById('admin-btn').click();
           await sleep(30);
           document.getElementById('password-input').value = 'zxcv';
           document.getElementById('password-submit-btn').click();
           await sleep(30);
-          document.getElementById('admin-tab-children').click();
+          document.getElementById('admin-tab-today').click();
           await sleep(20);
         };
         const closeAdmin = async () => {
@@ -14869,9 +14869,12 @@ async function runSuite() {
           // 1. Off by default; the card lives in Admin › Family.
           assert(!document.body.dataset.holiday && !document.querySelector('.holiday-layer'), "Holiday Mode starts off (no data-holiday, no layer)");
           assert(helpers.getHolidaySoundSet('pokemon') === null, "No holiday sounds while off");
-          await openFamily();
-          assert(isOpen(adminModal) && toggle && toggle.closest('#admin-holiday-card') && toggle.closest('#admin-pane-children'),
-            "The Holiday Mode switch is a card in Admin › Family");
+          await openSettings();
+          const lookCard = toggle && toggle.closest('.adm-card');
+          assert(isOpen(adminModal) && toggle.closest('#admin-pane-today') && lookCard && lookCard.querySelector('h4').textContent.includes('Look'),
+            "The Holiday Mode switch is in Admin › Settings › Look & Feel");
+          assert(document.getElementById('admin-holiday-scope').textContent.includes('whole family'), "The row notes it applies to the whole family");
+          assert(!document.getElementById('admin-holiday-card'), "No separate Holiday card in Admin › Family");
           assert(!toggle.checked, "The switch is off");
 
           // 2. Turning it on saves once for the family and applies at once.
@@ -14912,7 +14915,7 @@ async function runSuite() {
 
           // 5. A failed save flips the switch back and explains inline.
           helpers.setSaveFamilyHolidayMock(async () => { throw new Error('offline'); });
-          await openFamily();
+          await openSettings();
           assert(toggle.checked, "Admin shows the switch on");
           toggle.click();
           await sleep(30);

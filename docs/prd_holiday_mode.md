@@ -26,14 +26,15 @@ Princess skin, copy and hearts. Nothing about stars, XP, badges or the Vault cha
 
 ## 3. Experience
 
-### 3.1 Parent (Admin › 👥 Family)
+### 3.1 Parent (Admin › 🗓️ Settings › Look & Feel)
 
-A new **Holiday Mode 🎄** card in the Family pane, after Parent PIN:
-
-- One on/off switch. Hint: *"Snow, twinkling lights, a Santa hat and holiday sounds for every child
-  on every device. Stays on until you turn it off."*
+- A **🎄 Holiday Mode** switch row at the end of the Look & Feel card (owner, 2026-12-07; it was
+  first built as its own card in Admin › Family). Help: *"Snow, twinkling lights, a Santa hat and
+  holiday sounds. Stays on until you turn it off."* The card's eyebrow says "This child", so the row
+  adds an accent-coloured note: *"👥 Applies to the whole family, on every device."*
 - It saves at once, like the Parent PIN (it is a family setting, not part of the per-child
-  draft/save bar). If the save fails (offline), the switch flips back and an inline error explains.
+  draft/save bar), and shows the card's "Saved ✓". If the save fails (offline), the switch flips
+  back and an inline error explains.
 - Phase 3 adds a picker for which holiday.
 
 ### 3.2 Kids (main screen)
@@ -79,7 +80,7 @@ A new **Holiday Mode 🎄** card in the Family pane, after Parent PIN:
 ### Phase 1: Christmas (target: this week) — status: [x] built, awaiting owner review + deploy
 
 - [x] Family `holiday` field + transaction save (`firebase.js`), pushed through `familyMeta`.
-- [x] Admin › Family › Holiday Mode card with the switch, inline error, immediate save.
+- [x] Holiday Mode switch row in Admin › Settings › Look & Feel (family-wide note), inline error, immediate save.
 - [x] `holidays.js`: pack registry (Christmas only), snow layer, holiday sounds.
 - [x] Snowy Night skin for Pokémon and Princess, garland, Santa hat.
 - [x] `localStorage` mirror applied before boot.
@@ -100,7 +101,7 @@ A new **Holiday Mode 🎄** card in the Family pane, after Parent PIN:
 
 ## 6. Test plan (TC153, Phase 1)
 
-1. Admin › Family shows the Holiday Mode card with the switch off by default.
+1. Admin › Settings › Look & Feel shows the Holiday Mode row, with the "whole family" note, switched off by default.
 2. Turning it on calls the save hook once with `pack: 'christmas'` and sets `body[data-holiday]`;
    the snow layer exists and is `aria-hidden`.
 3. A failing save flips the switch back, clears `data-holiday` and shows the inline error.

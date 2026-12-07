@@ -9622,42 +9622,15 @@ body.app-booting.app-boot-failed .pokemon-sprite-wrapper::before {
   white-space: normal;
 }
 
-/* Holiday Mode card (Admin › Family, docs/prd_holiday_mode.md) reuses the Settings
-   switch-row layout: label + help on the left, switch on the right. */
-#admin-modal #admin-holiday-card .adm-setting-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 24px;
-  padding: 4px 0 0;
-  margin: 0;
-  max-width: none;
-  min-height: 44px;
-}
-
-#admin-modal #admin-holiday-card .adm-setting-label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  text-align: left;
-}
-
-#admin-modal #admin-holiday-card .adm-setting-name {
-  font-family: 'Quicksand', sans-serif;
+/* Holiday Mode row (Look & Feel, docs/prd_holiday_mode.md): the card is "This child",
+   so the one family-wide row says so in the accent ink. */
+#admin-modal #admin-pane-today .adm-family-note {
+  color: var(--adm-accent, #1d4ed8);
   font-weight: 700;
-  font-size: 1rem;
-  color: var(--adm-ink);
-  white-space: normal;
 }
 
-#admin-modal #admin-holiday-card .adm-setting-help {
-  font-family: 'Quicksand', sans-serif;
-  font-weight: 600;
-  font-size: 0.85rem;
-  line-height: 1.35;
-  color: var(--adm-ink-2);
-  white-space: normal;
+#admin-modal #admin-pane-today #admin-holiday-error {
+  margin: 0 0 4px;
 }
 
 /* Chart style segmented control sits in the Look & Feel card, same width as the selects. */
