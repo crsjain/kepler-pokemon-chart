@@ -21,6 +21,13 @@
     return document.body && document.body.dataset.theme === 'unicorn';
   }
 
+  // Reduced motion (OS setting): skip the canvas bursts. The dialogs and sounds
+  // still celebrate; only the flying stars are left out. Checked on every call,
+  // so changing the setting takes effect without a reload.
+  function prefersReducedMotion() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
   function init() {
     canvas = document.getElementById('celebration-canvas');
     if (!canvas) return;
@@ -39,6 +46,7 @@
   }
 
   function triggerDailyCelebration(dayIndex, startX, startY) {
+    if (!canvas || prefersReducedMotion()) return;
     const colors = isUnicornTheme() ? UNICORN_COLORS : (DAY_COLORS[dayIndex] || ['#ffcb05', '#ffffff']);
     const count = 30;
     
@@ -76,6 +84,7 @@
   }
 
   function triggerCelebration(isMega) {
+    if (!canvas || prefersReducedMotion()) return;
     if (animationId) {
       cancelAnimationFrame(animationId);
       particles = [];
@@ -191,6 +200,7 @@
   // Expose to global scope
   window.CelebrationEngine = {
     triggerCelebration,
-    triggerDailyCelebration
+    triggerDailyCelebration,
+    prefersReducedMotion
   };
 })();

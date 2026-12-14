@@ -4403,42 +4403,16 @@ function pastWeekNoRewardsNote(history) {
   return '';
 }
 
-/**
- * Reset Training Grid button and its confirmation modal.
- */
-function openResetWeekConfirm() {
-  const resetConfirmHtml = `
-    <div class="confirm-detail">
-      <div class="schedule-hero-card">
-        <div class="schedule-hero-label">🔄 RESET TRAINING GRID</div>
-        <div class="schedule-hero-main">Start Fresh Week of Training</div>
-        <div class="schedule-hero-sub">Your level, XP, Pokémon badges, and Vault stars will not be affected.</div>
-      </div>
-    </div>
-  `;
-  showCustomConfirm(
-    "Reset Week Grid? 📅",
-    resetConfirmHtml,
-    (carryOver) => {
-      // Same wake-up hold as Start New Week; the parent taps again once synced.
-      if (isCloudFreshnessCheckPending) {
-        if (!freshnessCheckInFlight && freshnessFailCount >= START_ANYWAY_AFTER_FAILS) {
-          offerStartAnyway({ needsPin: false, onStart: () => resetWeekGrid(carryOver) });
-          return;
-        }
-        showCloudSyncIndicator('📡 Syncing… try again in a moment.');
-        if (!freshnessCheckInFlight) runCloudFreshnessCheck('admin-reset');
-        return;
-      }
-      resetWeekGrid(carryOver);
-    },
-    null,
-    "Let's Go! 🚀",
-    "Not Yet",
-    "pixel-btn info",
-    "pixel-btn greyed-out",
-    { showCheckbox: true, checkboxLabel: "Carry over exceptions", checkboxDefaultChecked: true }
-  );
+// Admin › Tonight's Check-in › 🚀 Start New Week while the wake-up check is pending.
+// The parent is already past the PIN, so "Start anyway" asks for no second PIN
+// (review H6); otherwise this waits for the check like the header pill does.
+function holdAdminStartNewWeek() {
+  if (!freshnessCheckInFlight && freshnessFailCount >= START_ANYWAY_AFTER_FAILS) {
+    offerStartAnyway({ needsPin: false, onStart: () => openStartNewWeekConfirm({ fromAdmin: true }) });
+    return;
+  }
+  showCloudSyncIndicator('📡 Syncing… try again in a moment.');
+  if (!freshnessCheckInFlight) runCloudFreshnessCheck('admin-reset');
 }
 
 // Admin › Tonight's Check-in › Start a new week. Same gate as the main-screen button
@@ -4479,7 +4453,8 @@ function bindWeekResetEvents() {
       if (adminResetWeekBtn.disabled || !canStartNextWeek(state, state.weekStartDate)) return;
       requestCloseAdmin(() => {
         if (adminModal) adminModal.classList.add('hidden');
-        openResetWeekConfirm();
+        // Same dialog as the header 🚀 pill (the old plain "Reset Week Grid?" confirm is gone).
+        openStartNewWeekConfirm({ fromAdmin: true });
       });
     });
   }
@@ -5791,11 +5766,13 @@ function maybePromptNewWeek() {
 }
 
 // "Start New Training Week?" dialog: opened by the header 🚀 Start New Week
-// pill (and a pill tap that was held for the wake-up check).
-function openStartNewWeekConfirm() {
+// pill (and a pill tap that was held for the wake-up check), and by Admin ›
+// Tonight's Check-in › 🚀 Start New Week ({ fromAdmin: true }).
+function openStartNewWeekConfirm({ fromAdmin = false } = {}) {
+  const hold = fromAdmin ? holdAdminStartNewWeek : holdForCloudFreshness;
   // The 🚀 pill waits for the wake-up check like the automatic prompt does.
   if (isCloudFreshnessCheckPending) {
-    holdForCloudFreshness();
+    hold();
     return false;
   }
   // A dialog left open across a sleep may predate another device's Start New
@@ -5825,7 +5802,7 @@ function openStartNewWeekConfirm() {
     `<div class="confirm-detail"><div class="schedule-hero-card ${isMega ? 'future' : ''}"><div class="schedule-hero-label">${label}</div><div class="schedule-hero-main">${main}</div><div class="schedule-hero-sub">${sub}</div></div></div>`,
     (carryOver) => {
       if (isCloudFreshnessCheckPending) {
-        holdForCloudFreshness();
+        hold();
         return;
       }
       if (activeProfileId !== openedForProfile || state.weekStartDate !== openedForWeek) {

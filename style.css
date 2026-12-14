@@ -71,6 +71,11 @@ body {
 }
 
 /* Celebration Canvas */
+/* Hidden <svg> that only holds shared <defs> (prism gradients). */
+.svg-defs {
+  position: absolute;
+}
+
 #celebration-canvas {
   position: fixed;
   top: 0;
@@ -812,6 +817,16 @@ button:disabled,
   line-height: 1.1;
 }
 
+/* Header "📖 Guide" pill (was an inline style; Rule 8). The id keeps it ahead of the
+   skin's .pixel-btn rules the way the inline style did. */
+#open-guide-btn {
+  font-size: 0.65rem;
+  padding: 2px 6px;
+  font-family: 'Fredoka One', cursive;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 .weekly-grid th.day-header,
 .weekly-grid td.checkbox-cell,
 .weekly-grid td.day-total-cell {
@@ -928,8 +943,8 @@ button:disabled,
     font-size: 0.7rem;
   }
   #open-guide-btn {
-    font-size: 0.58rem !important;
-    padding: 1px 3px !important;
+    font-size: 0.58rem;
+    padding: 1px 3px;
   }
   .weekly-grid th.total-header {
     font-size: 0.72rem;
@@ -1568,7 +1583,8 @@ button:disabled,
   gap: 10px;
 }
 
-.debug-sidebar .pixel-btn.debug-btn {
+.debug-sidebar .pixel-btn.debug-btn,
+.vault-debug-panel .pixel-btn.debug-btn {
   width: 100%;
   margin: 0;
   min-height: 42px;
@@ -1587,24 +1603,28 @@ button:disabled,
   text-shadow: none;
 }
 
-.debug-sidebar .pixel-btn.debug-btn:hover {
+.debug-sidebar .pixel-btn.debug-btn:hover,
+.vault-debug-panel .pixel-btn.debug-btn:hover {
   background: #dbeafe;
   transform: translateY(-1px);
   box-shadow: 0 4px 0 #60a5fa;
 }
 
-.debug-sidebar .pixel-btn.debug-btn:active {
+.debug-sidebar .pixel-btn.debug-btn:active,
+.vault-debug-panel .pixel-btn.debug-btn:active {
   transform: translateY(3px);
   box-shadow: none;
 }
 
-.debug-sidebar .pixel-btn.debug-btn--danger {
+.debug-sidebar .pixel-btn.debug-btn--danger,
+.vault-debug-panel .pixel-btn.debug-btn--danger {
   background: #fff1f2;
   color: #b91c1c;
   box-shadow: 0 3px 0 #fecaca;
 }
 
-.debug-sidebar .pixel-btn.debug-btn--danger:hover {
+.debug-sidebar .pixel-btn.debug-btn--danger:hover,
+.vault-debug-panel .pixel-btn.debug-btn--danger:hover {
   background: #ffe4e6;
   box-shadow: 0 4px 0 #fca5a5;
 }
@@ -3313,6 +3333,16 @@ input:checked + .slider:before {
   visibility: hidden;
 }
 
+.global-star-tooltip .star-tooltip-date {
+  font-size: 0.85rem;
+}
+
+.global-star-tooltip .star-tooltip-streak {
+  font-size: 0.72rem;
+  color: #38bdf8;
+  margin-top: 3px;
+}
+
 /* Prism & Sparkle Animations */
 @keyframes prism-hue-rotate {
   0% { filter: hue-rotate(0deg) drop-shadow(0 0 3px rgba(255,255,255,0.7)) drop-shadow(0 0 6px #e879f9); }
@@ -3485,19 +3515,7 @@ input:checked + .slider:before {
   padding-top: 15px;
   width: 100%;
 }
-.vault-debug-panel h4 {
-  font-family: 'Fredoka One', cursive;
-  margin: 0 0 10px 0;
-  font-size: 0.95rem;
-  color: var(--poke-blue);
-  text-align: left;
-}
-.vault-debug-panel .testing-buttons {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
+/* Buttons, section and label reuse the debug sidebar styles (.debug-section, .debug-btn). */
 
 /* @section badge-case: Badge Case modal */
 /* ==========================================================================
@@ -11436,6 +11454,15 @@ body[data-theme] .simplified-vault-tile {
   contain: size;
 }
 
+/* Phones: the pills' content is shorter than 52px, so they sat at the 52px floor and the
+   Vault (pills minus the 1.5px optical offset) came out at 50.5px, under the 52px Rule 12
+   minimum. 53.5px pills keep the same optical alignment and make the Vault exactly 52px. */
+@media (max-width: 520px) {
+  body[data-theme] .simplified-day-pill {
+    min-height: 53.5px;
+  }
+}
+
 body[data-theme] .simplified-cards-list {
   flex: 1 1 auto;
   gap: 8px;
@@ -11461,6 +11488,16 @@ body[data-theme] .simplified-card-emoji {
 body[data-theme] {
   padding-top: 12px;
   padding-bottom: 12px;
+}
+
+/* viewport-fit=cover (index.html): the sky fills the whole screen, including behind a
+   phone's notch and home bar. Keep the page content inside the safe area. The insets are
+   0 on screens without a notch, so tablets keep the 10px / 12px padding above. Fixed
+   docks, banners and toasts already add env(safe-area-inset-*) themselves. */
+body[data-theme] {
+  padding-left: max(10px, env(safe-area-inset-left, 0px));
+  padding-right: max(10px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
 }
 
 body[data-theme] .app-container {

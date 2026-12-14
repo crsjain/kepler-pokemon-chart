@@ -72,6 +72,13 @@ function pickChildToDelete(profileId) {
   return document.getElementById('admin-delete-child-btn');
 }
 
+// Computed flex alignment keywords differ between Chrome builds: Chrome 158 on the
+// cloudtop serializes `justify-content: flex-start` as `flow-start` (CP96). Compare
+// computed start alignment through this helper, never against one literal.
+function isFlexStart(value) {
+  return ['flex-start', 'flow-start', 'start'].includes(value);
+}
+
 function sleep(ms, force = false) {
   const isHeadless = location.search.includes('headless=true');
   const scale = (isHeadless && !force) ? 0.1 : 1.0;
@@ -12313,11 +12320,12 @@ async function runSuite() {
           assert(adminResetBtn && adminResetBtn.closest('.adm-card') && adminResetBtn.closest('.adm-card').querySelector('#exceptions-btn'), "Reset Week lives in the Tonight's Check-in card");
           assert(adminResetBtn.compareDocumentPosition(document.getElementById('admin-fix-last-week-btn')) & Node.DOCUMENT_POSITION_FOLLOWING, "Fix last week stays last in the card");
           assert(!adminResetBtn.disabled, "Admin Reset Week is enabled once the week has ended");
+          assert(adminResetBtn.textContent.includes('Start New Week') && !adminResetBtn.textContent.includes('Reset'), `Admin button is labelled like the header pill (got "${adminResetBtn.textContent}")`);
           document.getElementById('admin-modal').classList.remove('hidden');
           adminResetBtn.click();
           await sleep(60);
           const confirmModalEl = document.getElementById('confirm-modal');
-          assert(!confirmModalEl.classList.contains('hidden') && document.getElementById('confirm-title').textContent.includes('Reset Week Grid'), "Admin Reset Week opens the Reset Week Grid confirm");
+          assert(!confirmModalEl.classList.contains('hidden') && /Start New (Training Week|Mega Cycle)/.test(document.getElementById('confirm-title').textContent), "Admin 🚀 Start New Week opens the same Start New Week dialog as the header pill");
           assert(document.getElementById('admin-modal').classList.contains('hidden'), "Admin closes behind the reset confirm");
           document.getElementById('confirm-no-btn').click();
           await sleep(30);
@@ -13491,7 +13499,7 @@ async function runSuite() {
           const card = document.querySelector('.weekly-badge-card');
           const slot = document.getElementById('weekly-badge-slot');
           const status = document.getElementById('badge-status');
-          assert(['flex-start', 'flow-start'].includes(getComputedStyle(card).justifyContent), `${theme}: badge card header sits at the top (justify-content ${getComputedStyle(card).justifyContent}; Chrome 158 serializes flex-start as flow-start)`);
+          assert(isFlexStart(getComputedStyle(card).justifyContent), `${theme}: badge card header sits at the top (justify-content ${getComputedStyle(card).justifyContent})`);
           const prevH = card.style.height;
           card.style.height = '420px';
           const cr = card.getBoundingClientRect(), hr = card.querySelector('.weekly-badge-header').getBoundingClientRect();
@@ -15122,6 +15130,62 @@ async function runSuite() {
           helpers.resetState();
           await sleep(30);
         }
+      }
+
+      // 155. Follow-up polish (2026-12-14): canvas bursts honour reduced motion,
+      //      viewport-fit=cover with safe-area padding, no static kid-side inline
+      //      styles, and the Vault debug panel uses the debug sidebar's buttons.
+      if (__shouldRun('155')) {
+        console.log("Running Test Case 155: Follow-up polish — reduced-motion bursts, viewport-fit, inline-style audit, Vault debug buttons...");
+        const realMatchMedia = window.matchMedia;
+        const realRaf = window.requestAnimationFrame;
+        const fakeMatchMedia = (reduce) => (q) => ({
+          matches: reduce && /prefers-reduced-motion:\s*reduce/.test(q), media: q,
+          addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}
+        });
+        let rafCalls = 0;
+        try {
+          // 1. Reduced motion: neither burst starts an animation frame.
+          window.requestAnimationFrame = () => { rafCalls++; return 0; };
+          window.matchMedia = fakeMatchMedia(true);
+          assert(window.CelebrationEngine.prefersReducedMotion() === true, "CelebrationEngine reads the reduced-motion setting");
+          window.CelebrationEngine.triggerDailyCelebration(0, 100, 100);
+          window.CelebrationEngine.triggerCelebration(false);
+          window.CelebrationEngine.triggerCelebration(true);
+          assert(rafCalls === 0, `Reduced motion: no star shower, day burst or confetti frames (got ${rafCalls} frame requests)`);
+          // triggerCelebration always requests a frame (it restarts any running burst),
+          // so it is the reliable positive check; the day burst reuses a running loop.
+          window.matchMedia = fakeMatchMedia(false);
+          window.CelebrationEngine.triggerCelebration(false);
+          assert(rafCalls >= 1, "Without reduced motion the confetti still animates");
+        } finally {
+          window.matchMedia = realMatchMedia;
+          window.requestAnimationFrame = realRaf;
+        }
+
+        // 2. viewport-fit=cover, with the page padding kept inside the safe area.
+        const vp = document.querySelector('meta[name="viewport"]');
+        assert(vp && vp.content.includes('viewport-fit=cover'), `Viewport meta opts into viewport-fit=cover (got "${vp && vp.content}")`);
+        const bodyCs = getComputedStyle(document.body);
+        assert(parseFloat(bodyCs.paddingLeft) >= 10 && parseFloat(bodyCs.paddingRight) >= 10, `Body keeps at least 10px side padding (got ${bodyCs.paddingLeft} / ${bodyCs.paddingRight})`);
+
+        // 3. Rule 8: the shipped index.html has no inline styles except the two
+        //    JS-driven XP bar widths.
+        const html = await (await fetch('index.html', { cache: 'no-store' })).text();
+        const parsed = new DOMParser().parseFromString(html, 'text/html');
+        const inline = [...parsed.querySelectorAll('[style]')].map(el => el.id || el.tagName.toLowerCase());
+        const allowed = ['xp-bar-fill', 'showcase-xp-fill'];
+        const stray = inline.filter(id => !allowed.includes(id));
+        assert(stray.length === 0, `index.html has no stray inline styles (found: ${stray.join(', ') || 'none'})`);
+        const guideBtn = document.getElementById('open-guide-btn');
+        const guideCs = getComputedStyle(guideBtn);
+        assert(!guideBtn.hasAttribute('style') && guideCs.whiteSpace === 'nowrap' && guideCs.fontFamily.includes('Fredoka One'), `Guide pill is styled from style.css (white-space ${guideCs.whiteSpace}, font ${guideCs.fontFamily})`);
+
+        // 4. Vault debug panel: same buttons as the debug sidebar.
+        const vaultDebugBtns = [...document.querySelectorAll('#vault-debug-panel button')];
+        assert(vaultDebugBtns.length === 4 && vaultDebugBtns.every(b => b.classList.contains('debug-btn')), "Vault debug panel uses .debug-btn buttons");
+        assert(getComputedStyle(vaultDebugBtns[0]).borderRadius === '999px', `Vault debug buttons are pills like the sidebar's (border-radius ${getComputedStyle(vaultDebugBtns[0]).borderRadius})`);
+        assert(document.getElementById('debug-vault-clear').classList.contains('debug-btn--danger'), "Clear Stars keeps a danger style");
       }
 
       if (__onlyFilter && __ranTests.size === 0) {

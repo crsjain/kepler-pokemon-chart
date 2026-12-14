@@ -390,7 +390,7 @@ export function renderVault() {
       starEl.addEventListener('mouseenter', () => {
         if (!globalTooltip) globalTooltip = document.getElementById('global-star-tooltip');
         if (globalTooltip) {
-          globalTooltip.innerHTML = `<div style="font-size: 0.85rem;">🌟 ${star.date}</div><div style="font-size: 0.72rem; color: #38bdf8; margin-top: 3px;">Streak Day ${star.streakDay} (${star.color.toUpperCase()})</div>`;
+          globalTooltip.innerHTML = `<div class="star-tooltip-date">🌟 ${star.date}</div><div class="star-tooltip-streak">Streak Day ${star.streakDay} (${star.color.toUpperCase()})</div>`;
           globalTooltip.classList.remove('hidden');
           const rect = starEl.getBoundingClientRect();
           let top = rect.top - globalTooltip.offsetHeight - 8;

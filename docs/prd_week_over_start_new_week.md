@@ -40,7 +40,7 @@ A week can end before the grid is reset: today is past the last day of the activ
 - Any change to stars, XP, badges, rewards or Mega progress.
 - Loosening the past-day Parent PIN gate (`requiresParentApproval` / `withParentApproval`).
 - Changing *when* a new week can start. `canStartNextWeek` date logic stays as it is, including `pendingWeekStartDate`.
-- Admin › Tonight's Check-in › *Start a new week* (`#admin-reset-week-btn`) keeps its label, its position and its plain "Reset Week Grid? 📅" confirm.
+- Admin › Tonight's Check-in › *Start a new week* (`#admin-reset-week-btn`) keeps its position. (Superseded 2026-12-14: it is now labelled `🚀 Start New Week` and opens the same "Start New Training Week?" dialog as the header pill, via `openStartNewWeekConfirm({ fromAdmin: true })`; its "Start anyway" during an outage still asks for no second PIN. The plain "Reset Week Grid? 📅" confirm was removed.)
 - Fixing the existing shared-`activeDay` behaviour across two tablets (see §7).
 
 ## 3. Definition: "week awaiting reset"
