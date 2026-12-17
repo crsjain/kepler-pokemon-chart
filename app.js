@@ -4649,6 +4649,16 @@ function handleDayColumnSelect(clickedColumn) {
       return;
     }
     if (col.state !== 'SELECTABLE_TODAY') {
+      // Parent edit window open (owner 2026-12-17): the PIN is already in, so a
+      // past day's pill switches to that day unlocked, the same as a ball tap
+      // does. A preview here showed faded, lip-less cards until the first tap.
+      if (isParentGraceActive() && col.state === 'SELECTABLE_PAST') {
+        clearBigButtonsPreview();
+        state.activeDay = (state.weekStartDay + clickedColumn) % 7;
+        saveState();
+        updateActiveColumnUI();
+        return;
+      }
       setBigButtonsPreview(clickedColumn);
       return;
     }

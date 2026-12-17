@@ -13441,6 +13441,22 @@ async function runSuite() {
           document.querySelectorAll('.notif-modal').forEach(el => el.remove());
           pill(1).click();
           await sleep(30);
+          // Owner 2026-12-17: in the edit window a past pill switches to that day
+          // unlocked, so its cards look active before the first tap (no preview fade).
+          assert(confirmModal.classList.contains('hidden') && pwModal.classList.contains('hidden'), "Grace window: a past pill asks for no PIN or 'Switch Day?'");
+          assert(state.activeDay === (state.weekStartDay + 1) % 7 && helpers.getBigButtonsPreviewCol() === null, "Grace window: a past pill makes that day active (not a preview)");
+          assert(!chart.classList.contains('is-preview-day') && !chart.classList.contains('preview-needs-pin'), "Grace window: no preview flags on the container");
+          const graceCard = cards.querySelector('.simplified-task-card:not(.is-rest):not(.is-out-of-range)');
+          assert(graceCard && getComputedStyle(graceCard).boxShadow !== 'none', "Grace window: the day's cards keep their candy lip (look active)");
+          const graceInput = cards.querySelector(`input[data-day="1"][data-task="${task.id}"]`);
+          assert(graceInput && !graceInput.disabled, "Grace window: the day's balls are tappable");
+          // Future days stay a 'coming soon' preview even in the edit window.
+          pill(4).click();
+          await sleep(30);
+          assert(helpers.getBigButtonsPreviewCol() === 4 && chart.dataset.preview === 'future' && state.activeDay === (state.weekStartDay + 1) % 7, "Grace window: a future pill is still only a preview");
+          pill(1).click();
+          await sleep(30);
+          assert(state.activeDay === (state.weekStartDay + 1) % 7 && helpers.getBigButtonsPreviewCol() === null, "Grace window: the active past pill clears the future preview");
           cards.querySelector(`input[data-day="1"][data-task="${task.id}"]`).click();
           await sleep(40);
           assert(confirmModal.classList.contains('hidden') && pwModal.classList.contains('hidden'), "Grace window: no 'Switch Day?' and no PIN");
